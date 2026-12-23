@@ -1,0 +1,6 @@
+Novasaur
+Copyright 2026 David Hodge
+
+This product includes a modified copy of pco 1.1.0
+(https://github.com/pcodec/pcodec, Apache License 2.0) in crates/vendor/pco.
+The changes are listed in crates/vendor/pco/NOVASAUR.md.

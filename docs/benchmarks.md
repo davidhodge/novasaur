@@ -1,0 +1,77 @@
+# Benchmarks
+
+Sizes are exact packet lengths. Every packet was restored in a fresh process
+that saw only the packet, and the result matched ESA's file byte for byte. All
+files come from ESA's Gaia DR4 epoch astrometry. The repository contains no Gaia
+data. Data credit ESA/Gaia/DPAC.
+
+## Size
+
+The sky sample has 288 files, 24 from each of the twelve HEALPix base cells,
+drawn at random from 22,075 files. None of them was used to tune Novasaur.
+
+| | Files | ESA's files | Packets | Ratio | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `standard` | 288 | 83.89 GB | 20.15 GB | 4.16× | 76.0% |
+| `max` | 288 | 83.89 GB | 17.43 GB | 4.81× | 79.2% |
+| Files with missing readings | 49 | 14.52 GB | 4.75 GB | 3.06× | 67.3% |
+
+`max` is 13.5% smaller than `standard`. Per sky cell its ratio runs from
+4.67× to 4.96×.
+
+On ten development files, a second general-purpose pass does little:
+
+| Method | Ratio | Restores |
+| --- | ---: | --- |
+| ESA's Parquet file | 1.00× | |
+| Zstandard level 19 on the whole file | 1.02× | The file |
+| Parquet rewritten with byte-stream split and Zstandard 19 | 1.30× | The values only |
+| Novasaur with no model of Gaia | 1.32× | The file |
+| `standard` | 4.11× | The file |
+| `max` | 4.75× | The file |
+
+## The whole table
+
+ESA lists 60.87 TB of epoch astrometry. If the sample represents each sky cell,
+that is about 14.6 TB with `standard` and 12.6 TB with `max`. This is an
+estimate. Packing the whole table is under way but not finished. By 23 December
+2026 about 38,750 of the 211,290 files had been downloaded and packed, and the
+older packets among them were still being converted to `standard`.
+
+## Time and memory
+
+Medians over twelve files, one per sky cell, 246 MB on average, on an
+Apple M5 Max with four threads and no other compression jobs running.
+
+| Level | Pack | Restore | Memory, pack | Memory, restore |
+| --- | ---: | ---: | ---: | ---: |
+| `standard` | 3.2 s | 2.2 s | 4.6 GB | 2.6 GB |
+| `max` | 65 s | 48 s | 12.0 GB | 5.2 GB |
+
+`novasaur pack` also restores every packet to check it, so the command takes about
+the pack time plus the restore time. Reading all columns takes 0.45 s from
+ESA's Parquet file. Keep files that you query often in Parquet.
+
+## Where it has been tested
+
+| Platform | `standard` | `max` |
+| --- | --- | --- |
+| macOS, Apple silicon | All files above | All files above |
+| macOS, x86-64 under Rosetta 2 | 6 files | 6 files |
+| Linux, x86-64, Intel and AMD | 16 public files | 16 public files |
+| Linux, arm64, AWS Graviton4 | 16 public files | 16 public files |
+
+On every file tested on both architectures, the packets were identical and each
+restored the other's packet. Twelve small public files were also packed with one
+and with four threads, and the packets agreed.
+
+The public files come from ESA's Golden Sample, which ESA limits to magnitude 16 and
+brighter. The Linux tests therefore cover bright stars. Most transits in the sky
+sample are fainter. Two of the full-size public files were used to tune `max`.
+
+## The records
+
+[`records/`](../benchmarks/records) lists every sample file and holds every run
+behind these tables. ESA's public files and their packet hashes are in
+[`golden-packets.csv`](../benchmarks/golden-packets.csv), and a test downloads and
+checks them.

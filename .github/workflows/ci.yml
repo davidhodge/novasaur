@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86-64, os: ubuntu-latest }
+          - { name: arm64, os: macos-latest }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test the Rust crate
+        run: cargo test --release -p novasaur-core
+      - name: Install Novasaur
+        run: python -m pip install ".[dev]"
+      - name: Test Novasaur, with ESA's public Golden Sample files
+        run: python -m pytest -v
+        env:
+          NOVASAUR_GOLDEN: download

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "novasaur"
+version = "0.1.0"
+description = "Lossless compressor for ESA's Gaia DR4 epoch astrometry Parquet files"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "David Hodge" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pyarrow>=18.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+novasaur = "novasaur.cli:main"
+
+[tool.maturin]
+python-source = "python"
+module-name = "novasaur._novasaur_rs"
+manifest-path = "crates/novasaur-py/Cargo.toml"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

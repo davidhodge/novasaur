@@ -1,0 +1,25 @@
+[package]
+name = "novasaur-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arrow-array = "54"
+arrow-schema = "54"
+bytes = "1"
+flate2 = "1.0"
+libm = "0.2"
+md-5 = "0.10"
+parquet = { version = "54", default-features = true }
+pco = "1.1"
+rayon = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+snap = "1.1"
+thiserror = "2.0"
+zstd = "0.13"
+# The exact libzstd is part of the format: another version may write other frames.
+zstd-safe = "=7.2.4"
+zstd-sys = "=2.1.3"
