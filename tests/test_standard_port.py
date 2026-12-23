@@ -498,3 +498,39 @@ def test_windows_and_transit_ids(sizes):
         windows.unpack_transit_ids(io.BytesIO(packed[:-1]), a[6], f, row, low)
     with pytest.raises(ValueError):
         windows.pack_windows(mu + 0.5, *columns, transit_id)
+
+
+# Charge injection -------------------------------------------------------------
+
+from reference import pixel_clock as ref_pixel_clock  # noqa: E402
+
+from novasaur.gaia import pixel_clock  # noqa: E402
+
+
+@pytest.mark.parametrize("sizes", [(1,), (30,), (2500, 100)], ids=["one-row", "short", "long"])
+def test_injection(sizes):
+    file, _, _ = epoch_columns(sizes, 10**6)
+    a = file.columns
+    rng = np.random.default_rng(len(sizes))
+    n = len(a[2])
+    t, s = a[6], a[35]
+    gates = rng.choice(np.array([0, 0, 4, 7, 9, 12], "i4"), (n, 10))
+    error_al = a[28].copy()
+    error_al[rng.random((n, 10)) < 0.1] = np.nan
+    # Distances that follow the clock, with absent and odd values.
+    phase = ref_pixel_clock._Injection(t, s, gates, a[2])
+    distance = ((phase.pixels + rng.integers(0, 3, (n, 1))) % 2000 + phase.fraction).astype("f4")
+    distance.view("i4")[:] += rng.integers(-2, 3, (n, 10)).astype("i4")
+    distance[~np.isfinite(error_al)] = np.nan
+    distance[:, 0] = np.nan
+    odd = rng.random((n, 10)) < 0.02
+    distance[odd] = rng.choice(np.array([np.nan, 5.0, -0.0], "f4"), int(odd.sum()))
+    packed = pixel_clock.pack_injection(t, s, gates, a[2], distance, error_al)
+    assert packed == ref_pixel_clock.pack_injection(t, s, gates, a[2], distance, error_al)
+    r = io.BytesIO(packed + b"tail")
+    got = pixel_clock.unpack_injection(r, t, s, gates, a[2], error_al)
+    assert r.read() == b"tail"
+    same(got, distance)
+    same(got, ref_pixel_clock.unpack_injection(io.BytesIO(packed), t, s, gates, a[2], error_al))
+    with pytest.raises(ValueError):
+        pixel_clock.unpack_injection(io.BytesIO(packed[:-1]), t, s, gates, a[2], error_al)

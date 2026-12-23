@@ -24,6 +24,7 @@ mod sorting;
 mod standard_centroid;
 mod standard_colours;
 mod standard_errors;
+mod standard_injection;
 mod standard_positions;
 mod standard_times;
 mod standard_windows;
@@ -1792,6 +1793,7 @@ fn _novasaur_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     standard_centroid::register(m)?;
     standard_colours::register(m)?;
     standard_errors::register(m)?;
+    standard_injection::register(m)?;
     standard_positions::register(m)?;
     standard_times::register(m)?;
     standard_windows::register(m)?;
