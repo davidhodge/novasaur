@@ -456,6 +456,28 @@ fn time_step<'py>(
     ))
 }
 
+/// `arithmetic.least_squares`: ``_rs.fit_linear`` on rows of ``m`` columns, without weights.
+pub(crate) fn least_squares(rows: &[f64], m: usize, y: &[f64], ridge: f64) -> Result<Vec<f64>, String> {
+    if !(1..=512).contains(&m) || rows.len() != m * y.len() {
+        return Err("fit_linear: invalid design, weights or ridge".into());
+    }
+    let mut gram = vec![0.0; m * m];
+    let mut rhs = vec![0.0; m];
+    let mut sol = vec![0.0; m];
+    normal_equations(rows, m, y, None, &mut gram, &mut rhs);
+    for j in 0..m {
+        for k in 0..j {
+            gram[j * m + k] = gram[k * m + j];
+        }
+        gram[j * m + j] += ridge;
+    }
+    det_solve_small(&mut gram, &mut rhs, m, &mut sol);
+    if sol.iter().any(|v| !v.is_finite()) {
+        return Err("fit_linear: non-finite fit".into());
+    }
+    Ok(sol)
+}
+
 /// Upper triangle of X'WX and X'Wy, summed in row order.
 ///
 /// Columns that are mostly zero (indicator columns) are added only where they

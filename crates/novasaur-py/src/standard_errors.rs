@@ -7,10 +7,10 @@
 //! (`tests/reference/standard_errors.py`).
 
 use crate::blobs::{pack_array, Reader, NUMBERS_TIGHT};
-use crate::fits::normal_equations;
+use crate::fits::least_squares;
 use crate::image_errors::{response_run, Response};
 use crate::lanes::log2_into;
-use crate::maths::{det_sincos_scalar, det_solve_small};
+use crate::maths::det_sincos_scalar;
 use crate::npy::{argsort_f64, argsort_i64, clip, maximum, mean, median, minimum, rint, sum, to_i32};
 use crate::positions::nan_to_num;
 use crate::standard_colours::{pack_bools, unpack_bools};
@@ -453,20 +453,7 @@ impl RatioModel<'_> {
         let target = log2_all(&ok.iter().map(|&p| octaves_input(error[p])).collect::<Vec<f64>>());
         let y: Vec<f64> = target.iter().zip(&al).map(|(t, a)| clip(t - a, -4.0, 6.0)).collect();
         let rows: Vec<f64> = (0..ok.len()).flat_map(|r| columns.iter().map(move |col| col[r])).collect();
-        let mut gram = vec![0.0; m * m];
-        let mut rhs = vec![0.0; m];
-        normal_equations(&rows, m, &y, None, &mut gram, &mut rhs);
-        for j in 0..m {
-            for k in 0..j {
-                gram[j * m + k] = gram[k * m + j];
-            }
-            gram[j * m + j] += 2.0;
-        }
-        let mut fit = vec![0.0; m];
-        det_solve_small(&mut gram, &mut rhs, m, &mut fit);
-        if fit.iter().any(|v| !v.is_finite()) {
-            return Err("fit_linear: non-finite fit".into());
-        }
+        let fit = least_squares(&rows, m, &y, 2.0)?;
         Ok(fit.iter().map(|&v| to_i32(clip(rint(v * 2048.0), -32768.0, 32767.0)) as i16).collect())
     }
 

@@ -26,6 +26,7 @@ mod standard_colours;
 mod standard_errors;
 mod standard_positions;
 mod standard_times;
+mod standard_windows;
 mod spin;
 mod support;
 mod transits;
@@ -1793,5 +1794,6 @@ fn _novasaur_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     standard_errors::register(m)?;
     standard_positions::register(m)?;
     standard_times::register(m)?;
+    standard_windows::register(m)?;
     Ok(())
 }

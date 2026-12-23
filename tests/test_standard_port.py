@@ -432,3 +432,69 @@ def test_centroid_errors(sizes):
     for damaged in (packed[:-1], packed + b"\0", packed[: len(packed) // 2]):
         with pytest.raises(ValueError):
             centroid_error.unpack_centroid_error(damaged, *columns)
+
+
+# Windows ----------------------------------------------------------------------
+
+from reference import windows as ref_windows  # noqa: E402
+
+from novasaur.gaia import windows  # noqa: E402
+
+
+@pytest.mark.parametrize("n", [0, 1, 2, 129, 3000])
+def test_rate(n):
+    rng = np.random.default_rng(n)
+    t = np.sort(rng.integers(0, 10**12, n)) + START
+    t[1::7] = t[0:-1:7][: len(t[1::7])]
+    row = rng.integers(0, 8, n).astype("i4")
+    rate = (np.cumsum(rng.normal(0, 0.01, n)) + 0.2).astype("f4")
+    rate[rng.random(n) < 0.05] = np.nan
+    rate[rng.random(n) < 0.02] = -0.0
+    rate[rng.random(n) < 0.01] = np.inf
+    for mode in range(5):
+        order = ref_windows._rate_order(t, row, mode)
+        assert windows.pack_rate_stream(t, rate, row, mode, order) == ref_windows.pack_rate_stream(t, rate, row, mode, order)
+    packed = windows.pack_rate(t, rate, row)
+    assert packed == ref_windows.pack_rate(t, rate, row)
+    r = io.BytesIO(packed + b"tail")
+    same(windows.unpack_rate(r, t, row), rate)
+    assert r.read() == b"tail"
+    same(windows.unpack_rate(io.BytesIO(packed), t, row), ref_windows.unpack_rate(io.BytesIO(packed), t, row))
+
+
+START = 4 * 10**17
+
+
+@pytest.mark.parametrize("sizes", [(1,), (12,), (700, 90)], ids=["one-row", "short", "long"])
+def test_windows_and_transit_ids(sizes):
+    file, valid, _ = epoch_columns(sizes, 10**6)
+    a = file.columns
+    rng = np.random.default_rng(len(sizes))
+    m = np.isfinite(a[8])
+    f, row = sky_fields(a[2], a[6])
+    n = len(row)
+    mu = np.rint(rng.normal(900, 40, (n, 10))).astype("f4")
+    mu[:, 1] = ((a[2] & 4095) + 1) // 2 * 2 + rng.integers(-2, 3, n)
+    zeta, rate = a[9].copy(), a[34].copy()
+    zeta[rng.random(len(zeta)) < 0.05] = np.nan
+    rate[rng.random(n) < 0.05] = np.nan
+    transit_id = a[2].copy()
+    columns = (a[6], f, row, zeta, rate, m)
+    packed = windows.pack_windows(mu, *columns, transit_id)
+    assert packed == ref_windows.pack_windows(mu, *columns, transit_id)
+    r = io.BytesIO(packed + b"tail")
+    got, low = windows.unpack_windows(r, *columns)
+    assert r.read() == b"tail"
+    same(got, mu)
+    want, want_low = ref_windows.unpack_windows(io.BytesIO(packed), *columns)
+    same(got, want)
+    same(low, want_low)
+    packed = windows.pack_transit_ids(transit_id, a[6], f, row)
+    assert packed == ref_windows.pack_transit_ids(transit_id, a[6], f, row)
+    r = io.BytesIO(packed + b"tail")
+    same(windows.unpack_transit_ids(r, a[6], f, row, low), transit_id)
+    assert r.read() == b"tail"
+    with pytest.raises(ValueError):
+        windows.unpack_transit_ids(io.BytesIO(packed[:-1]), a[6], f, row, low)
+    with pytest.raises(ValueError):
+        windows.pack_windows(mu + 0.5, *columns, transit_id)
