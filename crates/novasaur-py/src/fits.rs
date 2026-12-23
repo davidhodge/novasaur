@@ -556,7 +556,7 @@ fn weighted(x: f64, w: Option<&[f64]>, i: usize) -> f64 {
     x * w.map_or(1.0, |w| w[i])
 }
 
-dispatch!(pub fn normal_equations = normal_equations_inner(
+dispatch!(pub(crate) fn normal_equations = normal_equations_inner(
     rows: &[f64], m: usize, y: &[f64], w: Option<&[f64]>, gram: &mut [f64], rhs: &mut [f64]));
 
 #[inline(always)]

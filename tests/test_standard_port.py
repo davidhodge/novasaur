@@ -332,3 +332,62 @@ def test_colours(sizes):
     for damaged in (stream[:-1], stream + b"\0", across[: len(across) // 2]):
         with pytest.raises(ValueError):
             colours.unpack_colours(damaged, error_al, *columns)
+
+
+# Errors -----------------------------------------------------------------------
+
+from reference import standard_errors as ref_errors  # noqa: E402
+
+from novasaur.gaia.focal_plane import UNFITTED  # noqa: E402
+from novasaur.gaia.standard import errors  # noqa: E402
+
+
+def error_columns(sizes, seed):
+    file, valid, _ = epoch_columns(sizes, 10**6)
+    a, cat = file.columns, file.catalogue
+    rng = np.random.default_rng(seed)
+    n = len(a[2])
+    m = np.isfinite(a[8])
+    error_al, error_ac = a[28].copy(), a[29].copy()
+    error_al[rng.random((n, 10)) < 0.08] = np.nan
+    error_al[rng.random(n) < 0.05, 0] = UNFITTED.view("f4")
+    error_al[rng.random((n, 10)) < 0.01] = -0.0
+    error_al[rng.random((n, 10)) < 0.01] = np.inf
+    g_mag, colour, g_class = cat[30].copy(), cat[14].copy(), cat[31].copy()
+    g_mag[rng.random(n) < 0.05] = np.nan
+    bright = rng.random(n) < 0.1
+    g_mag[bright] = rng.uniform(5, 13, int(bright.sum()))
+    colour[rng.random(n) < 0.05] = np.nan
+    g_class[rng.random(n) < 0.3] = rng.integers(0, 2)
+    rate, fraction, zeta = a[34].copy(), a[35].copy(), valid_rows(a[9], valid)
+    rate[rng.random(n) < 0.05] = np.nan
+    fraction[rng.random((n, 10)) < 0.02] = np.nan
+    kind = ref_errors.expected_kind(error_al, g_class)
+    error_ac[kind == ref_errors.NAN32] = np.nan
+    error_ac[kind == UNFITTED] = UNFITTED.view("f4")
+    odd = rng.random((n, 10)) < 0.02
+    error_ac[odd] = rng.choice(np.array([0.3, -0.0, np.inf, np.nan], "f4"), int(odd.sum()))
+    f, row = sky_fields(a[2], a[6])
+    group = f.astype("i4") * 8 + row
+    inputs = errors.ErrorInputs(error_al, a[6], a[8], zeta, a[32], a[36], rate, fraction, a[2], g_mag, g_class, colour)
+    reference = ref_errors.ErrorInputs(*(getattr(inputs, k) for k in errors.ErrorInputs.__dataclass_fields__))
+    return error_al, error_ac, (m, a[32], group, g_mag, colour), inputs, reference
+
+
+@pytest.mark.parametrize("sizes", [(1,), (25,), (2000, 300)], ids=["one-row", "short", "long"])
+def test_errors(sizes):
+    error_al, error_ac, along, inputs, reference = error_columns(sizes, len(sizes))
+    packed = errors.pack_error_al(error_al, *along)
+    assert packed == ref_errors.pack_error_al(error_al, *along)
+    same(errors.unpack_error_al(packed, *along), error_al)
+    same(errors.unpack_error_al(packed, *along), ref_errors.unpack_error_al(packed, *along))
+    for damaged in (packed[:-1], packed + b"\0", packed[: len(packed) // 2]):
+        with pytest.raises(ValueError):
+            errors.unpack_error_al(damaged, *along)
+    packed = errors.pack_error_ac(error_ac, inputs)
+    assert packed == ref_errors.pack_error_ac(error_ac, reference)
+    same(errors.unpack_error_ac(packed, inputs), error_ac)
+    same(errors.unpack_error_ac(packed, inputs), ref_errors.unpack_error_ac(packed, reference))
+    for damaged in (packed[:-1], packed + b"\0", b"\x03" + packed[1:]):
+        with pytest.raises(ValueError):
+            errors.unpack_error_ac(damaged, inputs)

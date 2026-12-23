@@ -198,23 +198,23 @@ pub fn flag(b: bool) -> f64 {
 /// Per-transit terms of the response, and the CCDs decoded so far with the
 /// nearest first. `lag` holds the deviation of up to two of them from their
 /// own prediction and is empty at the standard level.
-struct Response<'a> {
-    prior: &'a [f64],
-    x: &'a [f64],
-    sky: &'a [f64],
-    width: &'a [f64],
-    offset: &'a [f64],
-    bright: &'a [bool],
-    track: &'a [i32],
-    gate: &'a [i32],
-    gate_near: &'a [i32],
-    known: Vec<&'a [f64]>,
-    lag: Vec<&'a [f64]>,
-    field: &'a [f64],
+pub(crate) struct Response<'a> {
+    pub(crate) prior: &'a [f64],
+    pub(crate) x: &'a [f64],
+    pub(crate) sky: &'a [f64],
+    pub(crate) width: &'a [f64],
+    pub(crate) offset: &'a [f64],
+    pub(crate) bright: &'a [bool],
+    pub(crate) track: &'a [i32],
+    pub(crate) gate: &'a [i32],
+    pub(crate) gate_near: &'a [i32],
+    pub(crate) known: Vec<&'a [f64]>,
+    pub(crate) lag: Vec<&'a [f64]>,
+    pub(crate) field: &'a [f64],
 }
 
 impl Response<'_> {
-    fn active(&self) -> usize {
+    pub(crate) fn active(&self) -> usize {
         let near = self.known.len();
         let known = match near {
             0 => 0,
@@ -350,7 +350,7 @@ fn response_inner(m: &Response, sample: Option<(&[i64], &[f64])>, code: &mut Vec
     Some(out)
 }
 
-dispatch!(fn response_run = response_inner(
+dispatch!(pub(crate) fn response_run = response_inner(
     m: &Response, sample: Option<(&[i64], &[f64])>, code: &mut Vec<i16>) -> Option<Vec<f64>>);
 
 /// Fits (or applies) the response of one CCD and returns the coefficients in
