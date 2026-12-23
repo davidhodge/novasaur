@@ -62,7 +62,8 @@ ESA's Parquet file. Keep files that you query often in Parquet.
 | --- | --- | --- |
 | macOS, Apple silicon | All files above | All files above |
 | macOS, x86-64 under Rosetta 2 | 6 files | 6 files |
-| Linux, x86-64, Intel and AMD | 16 public files | 16 public files |
+| Linux, x86-64, AMD | 288 sky files, 16 public files | 288 sky files, 16 public files |
+| Linux, x86-64, Intel | 16 public files | 16 public files |
 | Linux, arm64, AWS Graviton4 | 16 public files | 16 public files |
 
 On every file tested on both architectures, the packets were identical and each
@@ -70,8 +71,8 @@ restored the other's packet. Twelve small public files were also packed with one
 and with four threads, and the packets agreed.
 
 The public files come from ESA's Golden Sample, which ESA limits to magnitude 16 and
-brighter. The Linux tests therefore cover bright stars. Most transits in the sky
-sample are fainter. Two of the full-size public files were used to tune `max`.
+brighter, so the tests on Intel and Arm servers cover bright stars only. Most transits
+in the sky sample are fainter. Two of the full-size public files were used to tune `max`.
 
 ## The records
 

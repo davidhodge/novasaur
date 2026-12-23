@@ -6,6 +6,9 @@
   restored file matched ESA's byte for byte.
 - `timing.jsonl` holds the times and peak memory in the README, twelve files on one Mac.
 - `linux-*.jsonl` hold the runs on Intel, AMD and Arm Linux machines and the Mac runs they are compared with.
+- `linux-sky-amd.jsonl` holds the 288 `sky` files packed and restored at both levels by this repository at commit 816c561, on
+  two Linux machines with AMD EPYC 9R45 processors. `packet_sha256` is the digest that this version writes, and
+  `tested_version_sha256` the one in `runs.csv`.
 
-The runs used the last build before this repository. Its packets have the same body but another header, so the digests
+All other runs used the last build before this repository. Its packets have the same body but another header, so the digests
 here differ from those that this version writes. For this version, use `../golden-packets.csv`.
