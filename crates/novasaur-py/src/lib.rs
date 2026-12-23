@@ -5,18 +5,21 @@ mod lanes;
 mod adaptive_coder;
 mod angle_lanes;
 mod angles;
+mod blobs;
 mod colours;
 mod directions;
 mod fits;
 mod householder;
 mod image_errors;
 mod maths;
+mod npy;
 mod numbers;
 mod pages;
 mod pixel_clock;
 mod positions;
 mod residual_net;
 mod row_group;
+mod scan_frames;
 mod sorting;
 mod spin;
 mod support;
@@ -1779,5 +1782,6 @@ fn _novasaur_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     pixel_clock::register(m)?;
     image_errors::register(m)?;
     colours::register(m)?;
+    scan_frames::register(m)?;
     Ok(())
 }

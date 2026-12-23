@@ -34,7 +34,10 @@ def u32(value) -> bytes:
 
 
 def read_u32(r) -> int:
-    return unpack("<I", r.read(4))[0]
+    word = r.read(4)
+    if len(word) != 4:
+        raise ValueError("Truncated packet")
+    return unpack("<I", word)[0]
 
 
 def blob(data: bytes) -> bytes:
@@ -43,7 +46,11 @@ def blob(data: bytes) -> bytes:
 
 
 def read_blob(r) -> bytes:
-    return r.read(read_u32(r))
+    size = read_u32(r)
+    data = r.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated packet")
+    return data
 
 
 def raw_bytes(a: np.ndarray) -> bytes:
