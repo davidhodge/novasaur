@@ -187,7 +187,7 @@ struct Observer {
 }
 
 /// ``scan_frames`` of one transit.
-fn scan_frame(angle: f64, ra: f64, dec: f64) -> [[f64; 3]; 3] {
+pub(crate) fn scan_frame(angle: f64, ra: f64, dec: f64) -> [[f64; 3]; 3] {
     let (sa, ca) = det_sincos_scalar(ra * DEG2RAD);
     let (sd, cd) = det_sincos_scalar(dec * DEG2RAD);
     let (s, c) = det_sincos_scalar(angle * DEG2RAD);

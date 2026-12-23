@@ -84,14 +84,14 @@ pub fn unrotate_search(
     tags
 }
 
-struct Lattice<'a> {
-    pac: &'a [f64],
-    c: &'a [f64],
-    s: &'a [f64],
-    use_y: &'a [bool],
-    qx: &'a [f64],
-    qy: &'a [f64],
-    radal: f64,
+pub(crate) struct Lattice<'a> {
+    pub(crate) pac: &'a [f64],
+    pub(crate) c: &'a [f64],
+    pub(crate) s: &'a [f64],
+    pub(crate) use_y: &'a [bool],
+    pub(crate) qx: &'a [f64],
+    pub(crate) qy: &'a [f64],
+    pub(crate) radal: f64,
 }
 
 #[inline(always)]
@@ -109,7 +109,7 @@ fn lattice_to_al_inner(g: &Lattice, y: &[i64], rows: &[i64], ccd: usize, out: &m
     }
 }
 
-dispatch!(fn lattice_to_al = lattice_to_al_inner(g: &Lattice, y: &[i64], rows: &[i64], ccd: usize, out: &mut [f64]));
+dispatch!(pub(crate) fn lattice_to_al = lattice_to_al_inner(g: &Lattice, y: &[i64], rows: &[i64], ccd: usize, out: &mut [f64]));
 
 #[inline(always)]
 fn al_to_lattice_inner(g: &Lattice, al: &[f64], rows: &[i64], ccd: usize, out: &mut [i64]) {
@@ -134,7 +134,7 @@ pub fn to_i64(x: f64) -> i64 {
     }
 }
 
-dispatch!(fn al_to_lattice = al_to_lattice_inner(g: &Lattice, al: &[f64], rows: &[i64], ccd: usize, out: &mut [i64]));
+dispatch!(pub(crate) fn al_to_lattice = al_to_lattice_inner(g: &Lattice, al: &[f64], rows: &[i64], ccd: usize, out: &mut [i64]));
 
 type PyLattice<'py> = (
     PyReadonlyArray2<'py, f64>,
@@ -213,26 +213,26 @@ fn lattice_from_al<'py>(
 }
 
 /// Per-row terms of the motion and aberration model, one value per transit.
-struct Motion<'a> {
-    anchor: &'a [i64],
-    star: &'a [f64], // (n, 3): the fitted source coefficients of each row
-    growth: &'a [f64],
-    v_al: &'a [f64],
-    tilt: &'a [f64],
-    drift: &'a [f64],
-    v_scan: &'a [f64],
-    curve: &'a [f64],
+pub(crate) struct Motion<'a> {
+    pub(crate) anchor: &'a [i64],
+    pub(crate) star: &'a [f64], // (n, 3): the fitted source coefficients of each row
+    pub(crate) growth: &'a [f64],
+    pub(crate) v_al: &'a [f64],
+    pub(crate) tilt: &'a [f64],
+    pub(crate) drift: &'a [f64],
+    pub(crate) v_scan: &'a [f64],
+    pub(crate) curve: &'a [f64],
 }
 
-struct Center<'a> {
-    t: &'a [i64],
-    valid: &'a [bool],
-    lattice: Lattice<'a>,
-    pal: &'a [f64],
-    y: &'a [i64],
-    raw: &'a [i64],
-    motion: Motion<'a>,
-    year: f64,
+pub(crate) struct Center<'a> {
+    pub(crate) t: &'a [i64],
+    pub(crate) valid: &'a [bool],
+    pub(crate) lattice: Lattice<'a>,
+    pub(crate) pal: &'a [f64],
+    pub(crate) y: &'a [i64],
+    pub(crate) raw: &'a [i64],
+    pub(crate) motion: Motion<'a>,
+    pub(crate) year: f64,
 }
 
 /// `np.nan_to_num` of one value.
@@ -328,7 +328,7 @@ fn center_inner(p: &Center, adaptive: bool, decode: bool, out: &mut [i64]) {
     }
 }
 
-dispatch!(fn center_rows = center_inner(p: &Center, adaptive: bool, decode: bool, out: &mut [i64]));
+dispatch!(pub(crate) fn center_rows = center_inner(p: &Center, adaptive: bool, decode: bool, out: &mut [i64]));
 
 /// Predicted across-scan grid positions of every detector, or the positions themselves
 /// when decoding.

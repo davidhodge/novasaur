@@ -154,6 +154,128 @@ pub fn sum3(a: f64, b: f64, c: f64) -> f64 {
     0.0 + ((a + b) + c)
 }
 
+/// Sort key of a float as NumPy orders them: -0.0 equals 0.0 and NaN comes last.
+#[inline(always)]
+pub fn float_key(v: f64) -> u64 {
+    let b = (v + 0.0).to_bits();
+    if v.is_nan() {
+        u64::MAX
+    } else if b >> 63 != 0 {
+        !b
+    } else {
+        b | 1 << 63
+    }
+}
+
+/// `np.argsort(x, kind="stable")` of floats.
+pub fn argsort_f64(x: &[f64]) -> Vec<usize> {
+    let keys: Vec<u64> = x.iter().map(|&v| float_key(v)).collect();
+    crate::sorting::radix_order(&keys).into_iter().map(|i| i as usize).collect()
+}
+
+/// `np.median`: NaN if any value is NaN, else the middle value or the mean of the two.
+pub fn median(x: &[f64]) -> f64 {
+    let n = x.len();
+    if n == 0 || x.iter().any(|v| v.is_nan()) {
+        return f64::NAN;
+    }
+    let mut buf = x.to_vec();
+    let mid = n / 2;
+    buf.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
+    if n % 2 == 1 {
+        0.0 + buf[mid]
+    } else {
+        let lo = buf[..mid].iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        (0.0 + (lo + buf[mid])) / 2.0
+    }
+}
+
+/// `np.floor_divide` of floats, NumPy's `npy_floor_divide`.
+pub fn floor_divide(a: f64, b: f64) -> f64 {
+    if b == 0.0 {
+        return a / b;
+    }
+    let m = a % b;
+    let mut div = (a - m) / b;
+    if m != 0.0 && ((b < 0.0) != (m < 0.0)) {
+        div -= 1.0;
+    }
+    if div != 0.0 {
+        let mut floordiv = div.floor();
+        if div - floordiv > 0.5 {
+            floordiv += 1.0;
+        }
+        floordiv
+    } else {
+        0.0f64.copysign(a / b)
+    }
+}
+
+/// `x.astype("i4")` on x86-64: out of range and NaN give i32::MIN.
+#[inline(always)]
+pub fn to_i32(x: f64) -> i32 {
+    if x > -2147483649.0 && x < 2147483648.0 {
+        x as i32
+    } else {
+        i32::MIN
+    }
+}
+
+/// `x.astype("i2")`: the 32-bit conversion, cut to 16 bits.
+#[inline(always)]
+pub fn to_i16(x: f64) -> i16 {
+    to_i32(x) as i16
+}
+
+/// `np.nan_to_num` of a float32.
+#[inline(always)]
+pub fn nan_to_num_f32(x: f32) -> f32 {
+    if x.is_nan() {
+        0.0
+    } else if x == f32::INFINITY {
+        f32::MAX
+    } else if x == f32::NEG_INFINITY {
+        f32::MIN
+    } else {
+        x
+    }
+}
+
+/// `streams.zigzag64` and its inverse.
+#[inline(always)]
+pub fn zigzag64(x: i64) -> u64 {
+    ((x as u64) << 1) ^ ((x >> 63) as u64)
+}
+
+#[inline(always)]
+pub fn unzigzag64(u: u64) -> i64 {
+    ((u >> 1) ^ (u & 1).wrapping_neg()) as i64
+}
+
+/// `streams.zigzag16` and its inverse.
+#[inline(always)]
+pub fn zigzag16(x: i16) -> u16 {
+    ((x as u16) << 1) ^ ((x >> 15) as u16)
+}
+
+#[inline(always)]
+pub fn unzigzag16(u: u16) -> i16 {
+    ((u >> 1) ^ (u & 1).wrapping_neg()) as i16
+}
+
+/// `sky.runs`: first row of each run of equal keys, and the run of every row.
+pub fn runs(key: &[i64]) -> (Vec<usize>, Vec<usize>) {
+    let mut starts = vec![0];
+    let mut run = Vec::with_capacity(key.len());
+    for i in 0..key.len() {
+        if i > 0 && key[i] != key[i - 1] {
+            starts.push(i);
+        }
+        run.push(starts.len() - 1);
+    }
+    (starts, run)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

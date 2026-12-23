@@ -8,10 +8,14 @@ import io
 
 import numpy as np
 import pytest
-from epoch_files import scan
-from reference import scan_angles as ref_scan_angles
+import dataclasses
 
-from novasaur.gaia import scan_angles
+from epoch_files import epoch_file, scan
+from reference import scan_angles as ref_scan_angles
+from reference import standard_positions as ref_positions
+
+from novasaur.gaia import layout, scan_angles
+from novasaur.gaia.standard import codec, positions
 
 
 def same(a, b):
@@ -103,3 +107,104 @@ def test_damaged_scan_angle_streams_raise():
             scan_angles.unpack_zeta(io.BytesIO(packed[:cut]), t, angle, ra, dec, m)
     with pytest.raises(ValueError):
         scan_angles.restore_observer(t, angle, ra, dec, m, np.zeros((3, 3), "i4"))
+
+
+# Positions --------------------------------------------------------------------
+
+
+def epoch_columns(sizes, row_group_size, **options):
+    """Columns of a made-up file as the encoder loads them, and its row groups."""
+    file = layout.load(epoch_file(sizes, row_group_size=row_group_size, **options), codec.CATALOGUE)
+    valid = np.isfinite(file.columns[8]).any(1)
+    return file, valid, codec.group_slices(file.lengths, valid)
+
+
+def group_rows(file, valid, rows, short):
+    """``positions.Rows`` of one row group, as ``standard.codec.encode`` builds them."""
+    a = file.columns
+    source, ra, dec, g_mag, g_class, colour = (file.catalogue[i] for i, _ in codec.CATALOGUE)
+    part = {i: a[i][short if i in layout.VALID_ONLY else rows] for i in (2, 6, 7, 8, 9, 10, 11, 32, 34, 36)}
+    return codec.position_rows(
+        part, valid[rows], source=source[rows], ra=ra[rows], dec=dec[rows], g_mag=g_mag[rows],
+        g_class=g_class[rows], colour=colour[rows],
+    )
+
+
+def odd_rows(rows, rng):
+    """The same rows with missing colours and magnitudes, bright stars and a lone transit."""
+    n = len(rows.t)
+    colour, g_mag, g_class = rows.colour.copy(), rows.g_mag.copy(), rows.g_class.copy()
+    colour[rng.random(n) < 0.1] = np.nan
+    g_mag[rng.random(n) < 0.1] = np.nan
+    g_class[rng.random(n) < 0.3] = 1
+    source = rows.source.copy()
+    source[n // 2:] += 1
+    return dataclasses.replace(rows, colour=colour, g_mag=g_mag, g_class=g_class, source=source)
+
+
+def odd_offsets(a, v, rng):
+    """Offsets with zeros of both signs and NaN words that are not the usual NaN."""
+    a = a.copy()
+    a[v & (rng.random(a.shape) < 0.02)] = -0.0
+    a[v & (rng.random(a.shape) < 0.02)] = 0.0
+    words = a.view("u8")
+    absent = ~v & (rng.random(a.shape) < 0.3)
+    words[absent] = 0x7FF8_0000_0000_0000 | rng.integers(1, 1 << 40, int(absent.sum()), dtype="u8")
+    return a
+
+
+POSITION_CASES = {
+    "groups": ((600,), 31, False),
+    "one-row-groups": ((40,), 1, False),
+    "odd-values": ((900,), 300, True),
+    "few-angles": ((25, 4, 9), 7, True),
+}
+
+
+@pytest.mark.parametrize("case", list(POSITION_CASES))
+def test_positions(case):
+    sizes, size, odd = POSITION_CASES[case]
+    file, valid, parts = epoch_columns(sizes, size)
+    rng = np.random.default_rng(len(case))
+    for rows, short in parts:
+        inputs = group_rows(file, valid, rows, short)
+        al, ac = file.columns[16][rows], file.columns[18][rows]
+        if odd:
+            inputs = odd_rows(inputs, rng)
+            v = np.isfinite(inputs.angle)
+            al, ac = odd_offsets(al, v, rng), odd_offsets(ac, v, rng)
+        packed = positions.StandardPositions(inputs).pack(al, ac)
+        assert packed == ref_positions.StandardPositions(inputs).pack(al, ac)
+        got = positions.StandardPositions(inputs).unpack(packed)
+        want = ref_positions.StandardPositions(inputs).unpack(packed)
+        for g, w, original in zip(got, want, (al, ac)):
+            same(g, w)
+            same(g, original)
+
+
+def test_damaged_positions_raise():
+    file, valid, parts = epoch_columns((300,), 300)
+    rows, short = parts[0]
+    inputs = group_rows(file, valid, rows, short)
+    packed = positions.StandardPositions(inputs).pack(file.columns[16][rows], file.columns[18][rows])
+    codec_ = positions.StandardPositions(inputs)
+    for damaged in (packed[:2], packed[:len(packed) // 2], packed[:-1], packed + b"\0", b"\x08" + packed[1:]):
+        with pytest.raises(ValueError):
+            codec_.unpack(damaged)
+
+
+def test_flipped_position_bytes_never_crash():
+    """Any byte of a packet may be damaged: the decoder either restores something or raises ValueError."""
+    file, valid, parts = epoch_columns((200,), 200)
+    rows, short = parts[0]
+    inputs = group_rows(file, valid, rows, short)
+    packed = bytearray(positions.StandardPositions(inputs).pack(file.columns[16][rows], file.columns[18][rows]))
+    rng = np.random.default_rng(9)
+    for _ in range(300):
+        damaged = packed.copy()
+        for at in rng.integers(0, len(damaged), int(rng.integers(1, 4))):
+            damaged[at] ^= int(rng.integers(1, 256))
+        try:
+            positions.StandardPositions(inputs).unpack(bytes(damaged))
+        except ValueError:
+            pass

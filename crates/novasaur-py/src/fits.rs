@@ -13,17 +13,17 @@ use numpy::{
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-enum Design<'a> {
+pub(crate) enum Design<'a> {
     Constant,
     Slope(&'a [f64]),
     Rows(usize, &'a [f64]),
 }
 
-struct Block<'a> {
-    group: &'a [i64],
-    n_groups: usize,
-    design: Design<'a>,
-    ridge: &'a [f64],
+pub(crate) struct Block<'a> {
+    pub(crate) group: &'a [i64],
+    pub(crate) n_groups: usize,
+    pub(crate) design: Design<'a>,
+    pub(crate) ridge: &'a [f64],
 }
 
 impl Block<'_> {
@@ -188,7 +188,7 @@ fn robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -
     pars
 }
 
-dispatch!(fn dispatch_robust_fit = robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -> Vec<Vec<f64>>);
+dispatch!(pub(crate) fn dispatch_robust_fit = robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -> Vec<Vec<f64>>);
 
 #[inline(always)]
 fn add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]) {
@@ -202,7 +202,7 @@ fn add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]) {
     }
 }
 
-dispatch!(fn add_blocks = add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]));
+dispatch!(pub(crate) fn add_blocks = add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]));
 
 type PyBlock<'py> =
     (PyReadonlyArray1<'py, i64>, usize, Option<PyReadonlyArrayDyn<'py, f64>>, PyReadonlyArray1<'py, f64>);
