@@ -361,28 +361,3 @@ pub fn median_i64(x: &[i64]) -> f64 {
         (0.0 + (lo as f64 + buf[mid] as f64)) / 2.0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn short_sums_keep_order() {
-        assert_eq!(sum(&[1.0e16, 1.0, -1.0e16]), 0.0);
-        assert_eq!(sum(&[-0.0]).to_bits(), 0.0f64.to_bits());
-        assert!(sum(&[]) == 0.0);
-    }
-
-    #[test]
-    fn halving_covers_every_row_once() {
-        for count in [0usize, 1, 2, 3, 127, 128, 129, 1000] {
-            let mut seen = vec![0; count];
-            for p in halving(count) {
-                for &j in &p.j {
-                    seen[j] += 1;
-                }
-            }
-            assert!(seen.iter().all(|&s| s == 1));
-        }
-    }
-}

@@ -67,7 +67,15 @@ impl<'a> Model<'a> {
             .g_mag
             .iter()
             .map(|&g| {
-                let g = if g.is_nan() { 18.0f32 } else if g == f32::INFINITY { f32::MAX } else if g == f32::NEG_INFINITY { f32::MIN } else { g };
+                let g = if g.is_nan() {
+                    18.0f32
+                } else if g == f32::INFINITY {
+                    f32::MAX
+                } else if g == f32::NEG_INFINITY {
+                    f32::MIN
+                } else {
+                    g
+                };
                 to_i64(g.floor() as f64).clamp(0, 22).clamp(7, 20)
             })
             .collect();
@@ -100,16 +108,15 @@ impl<'a> Model<'a> {
     fn fit_scale(&mut self, words: &[u32], out: &mut Vec<u8>) -> Result<(), String> {
         let st = self.scale_terms();
         let x = self.x;
-        let y: Vec<f64> = st
-            .j
-            .iter()
-            .map(|&i| {
-                let v = f32::from_bits(words[i * 10]) as f64;
-                let v = v / maximum(x.error_al[i * 10] as f64, 1e-20) / st.cosine[i];
-                let v = (v - 1.0) * 1e7;
-                crate::npy::clip(if v.is_nan() { 0.0 } else { nan_to_num(v) }, -2000.0, 2000.0)
-            })
-            .collect();
+        let y: Vec<f64> =
+            st.j.iter()
+                .map(|&i| {
+                    let v = f32::from_bits(words[i * 10]) as f64;
+                    let v = v / maximum(x.error_al[i * 10] as f64, 1e-20) / st.cosine[i];
+                    let v = (v - 1.0) * 1e7;
+                    crate::npy::clip(if v.is_nan() { 0.0 } else { nan_to_num(v) }, -2000.0, 2000.0)
+                })
+                .collect();
         let len = st.j.len();
         let mut w = vec![1.0f64; len];
         let ridge = [1e-9, 0.01, 0.01];
@@ -172,7 +179,11 @@ impl<'a> Model<'a> {
         let x = self.x;
         let error = j.iter().map(|&i| {
             let e = x.error_al[i * 10 + c];
-            if e.is_nan() { 0.0 } else { nan_to_num(e as f64) }
+            if e.is_nan() {
+                0.0
+            } else {
+                nan_to_num(e as f64)
+            }
         });
         let scale = j.iter().map(|&i| {
             if c == 0 {
@@ -188,7 +199,8 @@ impl<'a> Model<'a> {
     /// An order of the rows, the cuts between the groups, and the group without its time.
     fn variance_groups(&self, c: usize, j: &[usize]) -> (Vec<usize>, Vec<usize>, Vec<i64>) {
         let cell: Vec<i64> = j.iter().map(|&i| self.x.t[i * 10 + c].div_euclid(VARIANCE_CELL)).collect();
-        let kind: Vec<i64> = j.iter().map(|&i| (self.group[i] * 16 + self.gates[i * 10 + c]) * 24 + self.g_mag[i]).collect();
+        let kind: Vec<i64> =
+            j.iter().map(|&i| (self.group[i] * 16 + self.gates[i * 10 + c]) * 24 + self.g_mag[i]).collect();
         let (lo, hi) = (cell.iter().min().copied().unwrap_or(0), cell.iter().max().copied().unwrap_or(0));
         let key: Vec<i64> =
             (0..j.len()).map(|k| kind[k].wrapping_mul(hi - lo + 1).wrapping_add(cell[k]).wrapping_sub(lo)).collect();
@@ -216,12 +228,17 @@ fn fit_variance(excess: &[f64], error: &[f64], cuts: &[usize], kind: &[i64]) -> 
     let length: Vec<usize> = (0..groups).map(|g| cuts[g + 1] - cuts[g]).collect();
     let tolerance: Vec<f64> = (0..groups)
         .map(|g| {
-            let variance = (cuts[g] + 1..cuts[g + 1]).fold(error[cuts[g]] * error[cuts[g]], |a, k| minimum(a, error[k] * error[k]));
+            let variance = (cuts[g] + 1..cuts[g + 1])
+                .fold(error[cuts[g]] * error[cuts[g]], |a, k| minimum(a, error[k] * error[k]));
             64.0 * 1.0e-7 * (variance + (median[g] as f64).abs()) / (length[g] as f64).sqrt()
         })
         .collect();
     let new: Vec<bool> = (0..groups)
-        .map(|g| g == 0 || kind[g] != kind[g - 1] || (median[g] as f64 - median[g - 1] as f64).abs() >= maximum(tolerance[g], tolerance[g - 1]))
+        .map(|g| {
+            g == 0
+                || kind[g] != kind[g - 1]
+                || (median[g] as f64 - median[g - 1] as f64).abs() >= maximum(tolerance[g], tolerance[g - 1])
+        })
         .collect();
     let starts: Vec<usize> = (0..groups).filter(|&g| new[g]).collect();
     let mut at = Vec::with_capacity(groups);
@@ -264,7 +281,13 @@ fn fit_variance(excess: &[f64], error: &[f64], cuts: &[usize], kind: &[i64]) -> 
 }
 
 /// `centroid_error._add_variance`.
-fn add_variance(error: &[f64], order: &[usize], cuts: &[usize], new: &[bool], shared: &[f32]) -> Result<Vec<f64>, String> {
+fn add_variance(
+    error: &[f64],
+    order: &[usize],
+    cuts: &[usize],
+    new: &[bool],
+    shared: &[f32],
+) -> Result<Vec<f64>, String> {
     let mut added = vec![0.0f64; error.len()];
     let mut s: isize = -1;
     for g in 0..cuts.len() - 1 {
@@ -399,7 +422,11 @@ fn view<'a>(p: &'a PyInputs<'_>) -> PyResult<Inputs<'a>> {
 }
 
 #[pyfunction]
-fn encode_centroid_error<'py>(py: Python<'py>, error: PyReadonlyArray2<'py, f32>, inputs: PyInputs<'py>) -> PyResult<Bound<'py, PyBytes>> {
+fn encode_centroid_error<'py>(
+    py: Python<'py>,
+    error: PyReadonlyArray2<'py, f32>,
+    inputs: PyInputs<'py>,
+) -> PyResult<Bound<'py, PyBytes>> {
     let x = view(&inputs)?;
     let e = error.as_slice()?;
     let out = py.allow_threads(|| encode(e, &x)).map_err(PyValueError::new_err)?;
@@ -407,11 +434,17 @@ fn encode_centroid_error<'py>(py: Python<'py>, error: PyReadonlyArray2<'py, f32>
 }
 
 #[pyfunction]
-fn decode_centroid_error<'py>(py: Python<'py>, data: &[u8], inputs: PyInputs<'py>) -> PyResult<Bound<'py, PyArray2<u32>>> {
+fn decode_centroid_error<'py>(
+    py: Python<'py>,
+    data: &[u8],
+    inputs: PyInputs<'py>,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
     let x = view(&inputs)?;
     let words = py.allow_threads(|| decode(data, &x)).map_err(PyValueError::new_err)?;
     let n = words.len() / 10;
-    numpy::ndarray::Array2::from_shape_vec((n, 10), words).map(|a| a.into_pyarray(py)).map_err(|e| PyValueError::new_err(e.to_string()))
+    numpy::ndarray::Array2::from_shape_vec((n, 10), words)
+        .map(|a| a.into_pyarray(py))
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

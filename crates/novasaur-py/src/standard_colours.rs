@@ -22,7 +22,8 @@ pub fn pack_bools(out: &mut Vec<u8>, b: &[bool]) -> Result<(), String> {
     if b.is_empty() {
         return Ok(());
     }
-    let bits: Vec<u8> = b.chunks(8).map(|c| c.iter().enumerate().fold(0u8, |a, (k, &v)| a | ((v as u8) << (7 - k)))).collect();
+    let bits: Vec<u8> =
+        b.chunks(8).map(|c| c.iter().enumerate().fold(0u8, |a, (k, &v)| a | ((v as u8) << (7 - k)))).collect();
     let frame = crate::pages::zstd_compress(&bits, ZSTD_FAST)?;
     out.extend_from_slice(&(bits.len() as u32).to_le_bytes());
     out.extend_from_slice(&(frame.len() as u32).to_le_bytes());
@@ -98,7 +99,8 @@ pub fn pack_blocks(out: &mut Vec<u8>, x: &[i32]) -> Result<(), String> {
     pack_bools(out, &use_)?;
     pack_array(out, &size, NUMBERS_TIGHT, None)?;
     let order = radix_order(&size.iter().map(|&s| flip(s as i64)).collect::<Vec<u64>>());
-    let sorted: Vec<i32> = order.iter().flat_map(|&b| plain[b as usize * BLOCK..(b as usize + 1) * BLOCK].iter().copied()).collect();
+    let sorted: Vec<i32> =
+        order.iter().flat_map(|&b| plain[b as usize * BLOCK..(b as usize + 1) * BLOCK].iter().copied()).collect();
     pack_array(out, &sorted, NUMBERS_TIGHT, Some(32768))
 }
 
@@ -164,7 +166,12 @@ impl Inputs<'_> {
 }
 
 /// ``standard.colours.pack_colours``: the stream of one factor and, for the along-scan one, its shift.
-pub fn encode(factor: &[f32], x: &Inputs, shift: Option<&[f64]>, threads: usize) -> Result<(Vec<u8>, Option<Vec<f64>>), String> {
+pub fn encode(
+    factor: &[f32],
+    x: &Inputs,
+    shift: Option<&[f64]>,
+    threads: usize,
+) -> Result<(Vec<u8>, Option<Vec<f64>>), String> {
     let n = x.check()?;
     if factor.len() != 10 * n || shift.is_some_and(|s| s.len() != 10 * n) {
         return Err("colours: ten factors per transit".into());
@@ -176,11 +183,36 @@ pub fn encode(factor: &[f32], x: &Inputs, shift: Option<&[f64]>, threads: usize)
     pack_exceptions(&mut out, &missing, |_| blank)?;
     let (tables, setup, residual, plain, along) = match shift {
         Some(s) => {
-            let (a, b, c, d) = encode_colour_across(factor, x.ok, x.m, x.gates, x.transit_id, x.t, x.zeta, x.rate, x.window, x.g_class, s, threads);
+            let (a, b, c, d) = encode_colour_across(
+                factor,
+                x.ok,
+                x.m,
+                x.gates,
+                x.transit_id,
+                x.t,
+                x.zeta,
+                x.rate,
+                x.window,
+                x.g_class,
+                s,
+                threads,
+            );
             (a, b, c, d, None)
         }
         None => {
-            let (a, b, c, d, e) = encode_colour_along(factor, x.ok, x.m, x.gates, x.transit_id, x.t, x.zeta, x.rate, x.window, x.g_class, threads);
+            let (a, b, c, d, e) = encode_colour_along(
+                factor,
+                x.ok,
+                x.m,
+                x.gates,
+                x.transit_id,
+                x.t,
+                x.zeta,
+                x.rate,
+                x.window,
+                x.g_class,
+                threads,
+            );
             (a, b, c, d, Some(e))
         }
     };
@@ -202,7 +234,12 @@ pub fn encode(factor: &[f32], x: &Inputs, shift: Option<&[f64]>, threads: usize)
 }
 
 /// ``standard.colours.unpack_colours``: the words of the factor and, for the along-scan one, its shift.
-pub fn decode(data: &[u8], x: &Inputs, shift: Option<&[f64]>, threads: usize) -> Result<(Vec<u32>, Option<Vec<f64>>), String> {
+pub fn decode(
+    data: &[u8],
+    x: &Inputs,
+    shift: Option<&[f64]>,
+    threads: usize,
+) -> Result<(Vec<u32>, Option<Vec<f64>>), String> {
     let n = x.check()?;
     if shift.is_some_and(|s| s.len() != 10 * n) {
         return Err("colours: ten shifts per transit".into());
@@ -228,7 +265,11 @@ pub fn decode(data: &[u8], x: &Inputs, shift: Option<&[f64]>, threads: usize) ->
     for c in 0..10 {
         tables.push(untransposed(crate::blobs::decode_array::<f32>(r.blob()?)?)?);
         setup.push(untransposed(crate::blobs::decode_array::<f32>(r.blob()?)?)?);
-        residual.push(if across && c > 0 { crate::blobs::decode_array::<i32>(r.blob()?)? } else { unpack_blocks(&mut r)? });
+        residual.push(if across && c > 0 {
+            crate::blobs::decode_array::<i32>(r.blob()?)?
+        } else {
+            unpack_blocks(&mut r)?
+        });
         plain.push(crate::blobs::decode_array::<u32>(r.blob()?)?);
     }
     r.finished().map_err(|_| "Unexpected bytes after the colour factors".to_string())?;
@@ -240,10 +281,37 @@ pub fn decode(data: &[u8], x: &Inputs, shift: Option<&[f64]>, threads: usize) ->
     };
     let along = match shift {
         Some(d) => {
-            colour13(&mut words, &s, x.ok, x.m, x.gates, x.transit_id, x.t, x.zeta, x.rate, x.window, x.g_class, d, threads)?;
+            colour13(
+                &mut words,
+                &s,
+                x.ok,
+                x.m,
+                x.gates,
+                x.transit_id,
+                x.t,
+                x.zeta,
+                x.rate,
+                x.window,
+                x.g_class,
+                d,
+                threads,
+            )?;
             None
         }
-        None => Some(colour12(&mut words, &s, x.ok, x.m, x.gates, x.transit_id, x.t, x.zeta, x.rate, x.window, x.g_class, threads)?),
+        None => Some(colour12(
+            &mut words,
+            &s,
+            x.ok,
+            x.m,
+            x.gates,
+            x.transit_id,
+            x.t,
+            x.zeta,
+            x.rate,
+            x.window,
+            x.g_class,
+            threads,
+        )?),
     };
     Ok((words, along))
 }
@@ -284,7 +352,9 @@ fn view<'a>(p: &'a PyInputs<'_>) -> PyResult<Inputs<'a>> {
 
 fn table<'py, T: numpy::Element>(py: Python<'py>, v: Vec<T>) -> PyResult<Bound<'py, PyArray2<T>>> {
     let n = v.len() / 10;
-    numpy::ndarray::Array2::from_shape_vec((n, 10), v).map(|a| a.into_pyarray(py)).map_err(|e| PyValueError::new_err(e.to_string()))
+    numpy::ndarray::Array2::from_shape_vec((n, 10), v)
+        .map(|a| a.into_pyarray(py))
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 #[pyfunction]
@@ -332,7 +402,7 @@ fn pack_blocks_py<'py>(py: Python<'py>, x: PyReadonlyArray1<'py, i32>) -> PyResu
 #[pyfunction]
 #[pyo3(name = "unpack_blocks")]
 fn unpack_blocks_py<'py>(py: Python<'py>, data: PyBuffer<u8>) -> PyResult<(Bound<'py, PyArray1<i32>>, usize)> {
-    let bytes = data.to_vec(py)?;
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let mut r = Reader::new(&bytes);
     let x = unpack_blocks(&mut r).map_err(PyValueError::new_err)?;
     Ok((x.into_pyarray(py), r.position()))

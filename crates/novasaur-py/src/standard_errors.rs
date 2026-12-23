@@ -55,7 +55,8 @@ struct ErrorModel<'a> {
 impl<'a> ErrorModel<'a> {
     fn new(gates: &'a [i32], group: &'a [i32], g_mag: &[f32], colour: &[f32]) -> Self {
         let n = g_mag.len();
-        let g_mag: Vec<f64> = g_mag.iter().map(|&g| clip(if g.is_nan() { 18.0 } else { nan_to_num(g as f64) }, 8.0, 22.0)).collect();
+        let g_mag: Vec<f64> =
+            g_mag.iter().map(|&g| clip(if g.is_nan() { 18.0 } else { nan_to_num(g as f64) }, 8.0, 22.0)).collect();
         let x: Vec<f64> = g_mag.iter().map(|&g| clip(g - 18.0, -5.0, 4.0)).collect();
         let background: Vec<f64> = x.iter().map(|&v| libm::pow(10.0, 0.4 * (v - 0.5))).collect();
         let log = log2_all(&background.iter().map(|b| 1.0 + b).collect::<Vec<f64>>());
@@ -91,7 +92,13 @@ impl<'a> ErrorModel<'a> {
     }
 
     /// Expected words for rows ``j`` of CCD ``c``, and the coefficients.
-    fn predict(&self, c: usize, j: &[usize], sample: Option<(&[i64], &[f64])>, code: Vec<i16>) -> Result<(Vec<u32>, Vec<i16>), String> {
+    fn predict(
+        &self,
+        c: usize,
+        j: &[usize],
+        sample: Option<(&[i64], &[f64])>,
+        code: Vec<i16>,
+    ) -> Result<(Vec<u32>, Vec<i16>), String> {
         let mut near: Vec<usize> = (0..self.known.len()).collect();
         near.sort_by_key(|&k| self.known[k].0.abs_diff(c));
         let n = self.prior.len();
@@ -122,7 +129,8 @@ impl<'a> ErrorModel<'a> {
 
     fn sample(&self, words: &[u32], c: usize, j: &[usize]) -> (Vec<i64>, Vec<f64>) {
         let rows: Vec<usize> = j.iter().step_by(1.max(j.len() / 20000)).copied().collect();
-        let y = self.excess(rows.iter().map(|&i| (i, words[i * 10 + c]))).into_iter().map(|v| clip(v, -3.0, 5.0)).collect();
+        let y =
+            self.excess(rows.iter().map(|&i| (i, words[i * 10 + c]))).into_iter().map(|v| clip(v, -3.0, 5.0)).collect();
         (rows.into_iter().map(|i| i as i64).collect(), y)
     }
 
@@ -145,7 +153,14 @@ fn error_al_inputs(m: &[u8], gates: &[i32], group: &[i32], g_mag: &[f32], colour
 }
 
 /// ``standard.errors.pack_error_al``.
-pub fn encode_error_al(error: &[f32], m: &[u8], gates: &[i32], group: &[i32], g_mag: &[f32], colour: &[f32]) -> Result<Vec<u8>, String> {
+pub fn encode_error_al(
+    error: &[f32],
+    m: &[u8],
+    gates: &[i32],
+    group: &[i32],
+    g_mag: &[f32],
+    colour: &[f32],
+) -> Result<Vec<u8>, String> {
     let n = error_al_inputs(m, gates, group, g_mag, colour)?;
     if error.len() != 10 * n {
         return Err("error_al: ten errors per transit".into());
@@ -172,7 +187,8 @@ pub fn encode_error_al(error: &[f32], m: &[u8], gates: &[i32], group: &[i32], g_
         let (expected, code) = model.predict(c, &j, Some((&rows, &y)), Vec::new())?;
         out.extend(code.iter().flat_map(|v| v.to_le_bytes()));
         let order = argsort_f64(&j.iter().map(|&i| model.g_mag[i]).collect::<Vec<f64>>());
-        let difference: Vec<i32> = order.iter().map(|&o| words[j[o] * 10 + c].wrapping_sub(expected[o]) as i32).collect();
+        let difference: Vec<i32> =
+            order.iter().map(|&o| words[j[o] * 10 + c].wrapping_sub(expected[o]) as i32).collect();
         pack_array(&mut out, &difference, NUMBERS_TIGHT, Some(PAGE))?;
         model.learn(c, &words, &present);
     }
@@ -180,7 +196,14 @@ pub fn encode_error_al(error: &[f32], m: &[u8], gates: &[i32], group: &[i32], g_
 }
 
 /// ``standard.errors.unpack_error_al``: the words of the column.
-pub fn decode_error_al(data: &[u8], m: &[u8], gates: &[i32], group: &[i32], g_mag: &[f32], colour: &[f32]) -> Result<Vec<u32>, String> {
+pub fn decode_error_al(
+    data: &[u8],
+    m: &[u8],
+    gates: &[i32],
+    group: &[i32],
+    g_mag: &[f32],
+    colour: &[f32],
+) -> Result<Vec<u32>, String> {
     let n = error_al_inputs(m, gates, group, g_mag, colour)?;
     let mut r = Reader::new(data);
     let mut missing = vec![false; 10 * n];
@@ -241,8 +264,17 @@ pub struct ErrorInputs<'a> {
 impl ErrorInputs<'_> {
     fn check(&self) -> Result<usize, String> {
         let n = self.zeta.len();
-        let wide = [self.error_al.len(), self.t.len(), self.angle.len(), self.gates.len(), self.window.len(), self.fraction.len()];
-        if wide.iter().any(|&l| l != 10 * n) || [self.rate.len(), self.transit_id.len(), self.g_mag.len(), self.g_class.len()] != [n; 4] {
+        let wide = [
+            self.error_al.len(),
+            self.t.len(),
+            self.angle.len(),
+            self.gates.len(),
+            self.window.len(),
+            self.fraction.len(),
+        ];
+        if wide.iter().any(|&l| l != 10 * n)
+            || [self.rate.len(), self.transit_id.len(), self.g_mag.len(), self.g_class.len()] != [n; 4]
+        {
             return Err("error_ac: columns of different lengths".into());
         }
         Ok(n)
@@ -338,8 +370,12 @@ fn terms(x: &ErrorInputs, i: &[usize], c: &[usize], phase: Option<(&[f64], &[boo
     let flag = |b: bool| b as u8 as f64;
     let bright: Vec<f64> = i.iter().map(|&r| flag(x.g_class[r] < 2)).collect();
     let not_bright: Vec<f64> = i.iter().map(|&r| flag(x.g_class[r] >= 2)).collect();
-    let slope: Vec<f64> =
-        i.iter().map(|&r| (clip(if x.g_mag[r].is_nan() { 18.0 } else { nan_to_num(x.g_mag[r] as f64) }, 4.0, 23.0) - 16.0) / 4.0).collect();
+    let slope: Vec<f64> = i
+        .iter()
+        .map(|&r| {
+            (clip(if x.g_mag[r].is_nan() { 18.0 } else { nan_to_num(x.g_mag[r] as f64) }, 4.0, 23.0) - 16.0) / 4.0
+        })
+        .collect();
     let group: Vec<i64> = i.iter().map(|&r| (x.transit_id[r] >> 12) & 15).collect();
     let exposure: Vec<f64> =
         (0..len).map(|k| 4.42 - 2e-9 * GATE_DELAY[x.gates[i[k] * 10 + c[k]].clamp(0, 12) as usize] as f64).collect();
@@ -432,7 +468,9 @@ impl RatioModel<'_> {
     fn terms(&self, k: &[usize]) -> (Vec<f64>, Vec<Vec<f64>>) {
         let i: Vec<usize> = k.iter().map(|&p| self.i[p]).collect();
         let c: Vec<usize> = k.iter().map(|&p| self.c[p]).collect();
-        let phase = self.phase.as_ref().map(|(o, v)| (k.iter().map(|&p| o[p]).collect::<Vec<f64>>(), k.iter().map(|&p| v[p]).collect::<Vec<bool>>()));
+        let phase = self.phase.as_ref().map(|(o, v)| {
+            (k.iter().map(|&p| o[p]).collect::<Vec<f64>>(), k.iter().map(|&p| v[p]).collect::<Vec<bool>>())
+        });
         terms(self.x, &i, &c, phase.as_ref().map(|(o, v)| (o.as_slice(), v.as_slice())))
     }
 
@@ -446,7 +484,8 @@ impl RatioModel<'_> {
 
     /// Coefficients in steps of 1/2048 from at most 50000 values.
     fn fit(&self, error: &[f32]) -> Result<Vec<i16>, String> {
-        let ok: Vec<usize> = (0..error.len()).filter(|&p| error[p].is_finite() && error[p] > 0.0 && error[p] < 1e8).collect();
+        let ok: Vec<usize> =
+            (0..error.len()).filter(|&p| error[p].is_finite() && error[p] > 0.0 && error[p] < 1e8).collect();
         let ok: Vec<usize> = ok.iter().step_by(1.max(ok.len().div_ceil(50000))).copied().collect();
         let (al, columns) = self.terms(&ok);
         let m = columns.len();
@@ -515,7 +554,8 @@ pub fn encode_error_ac(error: &[f32], x: &ErrorInputs) -> Result<Vec<u8>, String
         let coefs = ratio.fit(&values)?;
         out.extend(coefs.iter().flat_map(|v| v.to_le_bytes()));
         let expected = ratio.predict(&coefs);
-        let difference: Vec<i32> = order.iter().map(|&o| values[o].to_bits().wrapping_sub(expected[o]) as i32).collect();
+        let difference: Vec<i32> =
+            order.iter().map(|&o| values[o].to_bits().wrapping_sub(expected[o]) as i32).collect();
         pack_array(&mut out, &difference, NUMBERS_TIGHT, None)?;
     }
     Ok(out)
@@ -536,7 +576,8 @@ pub fn decode_error_ac(data: &[u8], x: &ErrorInputs) -> Result<Vec<u32>, String>
         let order = magnitude_order(x, &i);
         let cells: Vec<usize> = i.iter().zip(&c).map(|(&r, &cc)| r * 10 + cc).collect();
         let ratio = model(x, i, c, sky_mapper);
-        let coefs: Vec<i16> = r.take(2 * ratio.size())?.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let coefs: Vec<i16> =
+            r.take(2 * ratio.size())?.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
         let expected = ratio.predict(&coefs);
         let difference = r.array::<i32>(cells.len())?;
         for (&o, &d) in order.iter().zip(&difference) {
@@ -556,28 +597,65 @@ use pyo3::types::PyBytes;
 
 fn table<'py>(py: Python<'py>, v: Vec<u32>) -> PyResult<Bound<'py, PyArray2<u32>>> {
     let n = v.len() / 10;
-    numpy::ndarray::Array2::from_shape_vec((n, 10), v).map(|a| a.into_pyarray(py)).map_err(|e| PyValueError::new_err(e.to_string()))
+    numpy::ndarray::Array2::from_shape_vec((n, 10), v)
+        .map(|a| a.into_pyarray(py))
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
-type PyAlong<'py> = (PyReadonlyArray2<'py, u8>, PyReadonlyArray2<'py, i32>, PyReadonlyArray1<'py, i32>, PyReadonlyArray1<'py, f32>, PyReadonlyArray1<'py, f32>);
+type PyAlong<'py> = (
+    PyReadonlyArray2<'py, u8>,
+    PyReadonlyArray2<'py, i32>,
+    PyReadonlyArray1<'py, i32>,
+    PyReadonlyArray1<'py, f32>,
+    PyReadonlyArray1<'py, f32>,
+);
 
 #[pyfunction]
-fn encode_error_al_stream<'py>(py: Python<'py>, error: PyReadonlyArray2<'py, f32>, inputs: PyAlong<'py>) -> PyResult<Bound<'py, PyBytes>> {
-    let (e, m, g, gr, mag, col) = (error.as_slice()?, inputs.0.as_slice()?, inputs.1.as_slice()?, inputs.2.as_slice()?, inputs.3.as_slice()?, inputs.4.as_slice()?);
+fn encode_error_al_stream<'py>(
+    py: Python<'py>,
+    error: PyReadonlyArray2<'py, f32>,
+    inputs: PyAlong<'py>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let (e, m, g, gr, mag, col) = (
+        error.as_slice()?,
+        inputs.0.as_slice()?,
+        inputs.1.as_slice()?,
+        inputs.2.as_slice()?,
+        inputs.3.as_slice()?,
+        inputs.4.as_slice()?,
+    );
     let out = py.allow_threads(|| encode_error_al(e, m, g, gr, mag, col)).map_err(PyValueError::new_err)?;
     Ok(PyBytes::new(py, &out))
 }
 
 #[pyfunction]
-fn decode_error_al_stream<'py>(py: Python<'py>, data: &[u8], inputs: PyAlong<'py>) -> PyResult<Bound<'py, PyArray2<u32>>> {
-    let (m, g, gr, mag, col) = (inputs.0.as_slice()?, inputs.1.as_slice()?, inputs.2.as_slice()?, inputs.3.as_slice()?, inputs.4.as_slice()?);
+fn decode_error_al_stream<'py>(
+    py: Python<'py>,
+    data: &[u8],
+    inputs: PyAlong<'py>,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
+    let (m, g, gr, mag, col) =
+        (inputs.0.as_slice()?, inputs.1.as_slice()?, inputs.2.as_slice()?, inputs.3.as_slice()?, inputs.4.as_slice()?);
     let words = py.allow_threads(|| decode_error_al(data, m, g, gr, mag, col)).map_err(PyValueError::new_err)?;
     table(py, words)
 }
 
 type PyAcross<'py> = (
-    (PyReadonlyArray2<'py, f32>, PyReadonlyArray2<'py, i64>, PyReadonlyArray2<'py, f64>, PyReadonlyArray1<'py, f32>, PyReadonlyArray2<'py, i32>, PyReadonlyArray2<'py, f32>),
-    (PyReadonlyArray1<'py, f32>, PyReadonlyArray2<'py, f32>, PyReadonlyArray1<'py, i64>, PyReadonlyArray1<'py, f32>, PyReadonlyArray1<'py, i32>),
+    (
+        PyReadonlyArray2<'py, f32>,
+        PyReadonlyArray2<'py, i64>,
+        PyReadonlyArray2<'py, f64>,
+        PyReadonlyArray1<'py, f32>,
+        PyReadonlyArray2<'py, i32>,
+        PyReadonlyArray2<'py, f32>,
+    ),
+    (
+        PyReadonlyArray1<'py, f32>,
+        PyReadonlyArray2<'py, f32>,
+        PyReadonlyArray1<'py, i64>,
+        PyReadonlyArray1<'py, f32>,
+        PyReadonlyArray1<'py, i32>,
+    ),
 );
 
 fn view<'a>(p: &'a PyAcross<'_>) -> PyResult<ErrorInputs<'a>> {
@@ -598,7 +676,11 @@ fn view<'a>(p: &'a PyAcross<'_>) -> PyResult<ErrorInputs<'a>> {
 }
 
 #[pyfunction]
-fn encode_error_ac_stream<'py>(py: Python<'py>, error: PyReadonlyArray2<'py, f32>, inputs: PyAcross<'py>) -> PyResult<Bound<'py, PyBytes>> {
+fn encode_error_ac_stream<'py>(
+    py: Python<'py>,
+    error: PyReadonlyArray2<'py, f32>,
+    inputs: PyAcross<'py>,
+) -> PyResult<Bound<'py, PyBytes>> {
     let x = view(&inputs)?;
     let e = error.as_slice()?;
     let out = py.allow_threads(|| encode_error_ac(e, &x)).map_err(PyValueError::new_err)?;
@@ -606,7 +688,11 @@ fn encode_error_ac_stream<'py>(py: Python<'py>, error: PyReadonlyArray2<'py, f32
 }
 
 #[pyfunction]
-fn decode_error_ac_stream<'py>(py: Python<'py>, data: &[u8], inputs: PyAcross<'py>) -> PyResult<Bound<'py, PyArray2<u32>>> {
+fn decode_error_ac_stream<'py>(
+    py: Python<'py>,
+    data: &[u8],
+    inputs: PyAcross<'py>,
+) -> PyResult<Bound<'py, PyArray2<u32>>> {
     let x = view(&inputs)?;
     let words = py.allow_threads(|| decode_error_ac(data, &x)).map_err(PyValueError::new_err)?;
     table(py, words)

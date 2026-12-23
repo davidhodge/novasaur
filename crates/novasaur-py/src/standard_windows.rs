@@ -36,7 +36,12 @@ fn rate_order(t: &[i64], row: &[i32], mode: u8) -> Vec<usize> {
 }
 
 /// `windows._rate_passes`. ``code(j, words, y)`` stores or restores ``y[j]``.
-fn rate_passes(t: &[i64], y: &mut [f32], mode: u8, mut code: impl FnMut(&[usize], Option<&[i32]>, &mut [f32]) -> Result<(), String>) -> Result<(), String> {
+fn rate_passes(
+    t: &[i64],
+    y: &mut [f32],
+    mode: u8,
+    mut code: impl FnMut(&[usize], Option<&[i32]>, &mut [f32]) -> Result<(), String>,
+) -> Result<(), String> {
     let n = t.len();
     for pass in halving(n) {
         let j = &pass.j;
@@ -57,7 +62,12 @@ fn rate_passes(t: &[i64], y: &mut [f32], mode: u8, mut code: impl FnMut(&[usize]
                 let lll = ll.saturating_sub(2 * gap);
                 let hhh = (hh + 2 * gap).min(top);
                 let (left, right) = (t[ll].wrapping_sub(t[lll]), t[hhh].wrapping_sub(t[hh]));
-                let ok = dt > 0 && dt < 2_000_000_000 && left > 0 && right > 0 && left < 3_000_000_000 && right < 3_000_000_000;
+                let ok = dt > 0
+                    && dt < 2_000_000_000
+                    && left > 0
+                    && right > 0
+                    && left < 3_000_000_000
+                    && right < 3_000_000_000;
                 let slope = (yh - yl) / dt.max(1) as f64;
                 let before = (yl - y[lll] as f64) / left.max(1) as f64;
                 let after = (y[hhh] as f64 - yh) / right.max(1) as f64;
@@ -184,7 +194,16 @@ fn window_orders(t: &[i64], b: &Basis, low: &[i32]) -> (Vec<usize>, Vec<usize>) 
 }
 
 /// ``windows.pack_windows``: the column ``mu`` and the low twelve bits of the transit number.
-pub fn encode_windows(mu: &[f32], t: &[i64], f: &[u8], row: &[i32], zeta: &[f32], rate: &[f32], m: &[u8], transit_id: &[i64]) -> Result<Vec<u8>, String> {
+pub fn encode_windows(
+    mu: &[f32],
+    t: &[i64],
+    f: &[u8],
+    row: &[i32],
+    zeta: &[f32],
+    rate: &[f32],
+    m: &[u8],
+    transit_id: &[i64],
+) -> Result<Vec<u8>, String> {
     let b = window_basis(f, row, zeta, rate, m)?;
     let n = f.len();
     if mu.len() != 10 * n || t.len() != 10 * n || transit_id.len() != n {
@@ -208,7 +227,12 @@ pub fn encode_windows(mu: &[f32], t: &[i64], f: &[u8], row: &[i32], zeta: &[f32]
     let centre = window_centre(&b, &betas);
     pack_array(&mut out, &(0..n).map(|i| low[i].wrapping_sub(centre[i])).collect::<Vec<i32>>(), NUMBERS, None)?;
     let even = |l: i32| l.wrapping_add(1) & !1;
-    pack_array(&mut out, &(0..n).map(|i| w[i * 10 + 1].wrapping_sub(even(low[i]))).collect::<Vec<i32>>(), NUMBERS, None)?;
+    pack_array(
+        &mut out,
+        &(0..n).map(|i| w[i * 10 + 1].wrapping_sub(even(low[i]))).collect::<Vec<i32>>(),
+        NUMBERS,
+        None,
+    )?;
     let (first, rest) = window_orders(t, &b, &low);
     let mut previous = 0i32;
     let steps: Vec<i32> = first
@@ -235,7 +259,15 @@ pub fn encode_windows(mu: &[f32], t: &[i64], f: &[u8], row: &[i32], zeta: &[f32]
 }
 
 /// ``windows.unpack_windows``: the column and the low bits of the transit number.
-pub fn decode_windows(r: &mut Reader, t: &[i64], f: &[u8], row: &[i32], zeta: &[f32], rate: &[f32], m: &[u8]) -> Result<(Vec<f32>, Vec<i32>), String> {
+pub fn decode_windows(
+    r: &mut Reader,
+    t: &[i64],
+    f: &[u8],
+    row: &[i32],
+    zeta: &[f32],
+    rate: &[f32],
+    m: &[u8],
+) -> Result<(Vec<f32>, Vec<i32>), String> {
     let b = window_basis(f, row, zeta, rate, m)?;
     let n = f.len();
     if t.len() != 10 * n {
@@ -295,7 +327,9 @@ impl Counter {
             phase: t0.iter().map(|&v| v as f64 / PIXEL_TIME).collect(),
             slot,
             count,
-            tail: (0..n).map(|i| ((((f[i] != 0) as i64) * 8 + row[i] as i64) << 12).wrapping_add(low[i] as i64)).collect(),
+            tail: (0..n)
+                .map(|i| ((((f[i] != 0) as i64) * 8 + row[i] as i64) << 12).wrapping_add(low[i] as i64))
+                .collect(),
             base: Vec::new(),
             side: Vec::new(),
             band: Vec::new(),
@@ -330,9 +364,19 @@ pub fn encode_transit_ids(transit_id: &[i64], t: &[i64], f: &[u8], row: &[i32]) 
     let mut out = Vec::new();
     pack_array(&mut out, &coarse, NUMBERS, None)?;
     for b in 0..4 {
-        pack_array(&mut out, &(0..n).filter(|&i| c.band[i] == b).map(|i| error[i]).collect::<Vec<i64>>(), NUMBERS, None)?;
+        pack_array(
+            &mut out,
+            &(0..n).filter(|&i| c.band[i] == b).map(|i| error[i]).collect::<Vec<i64>>(),
+            NUMBERS,
+            None,
+        )?;
     }
-    pack_array(&mut out, &(0..n).map(|i| transit_id[i].wrapping_sub(c.number(i, count[i]))).collect::<Vec<i64>>(), NUMBERS, None)?;
+    pack_array(
+        &mut out,
+        &(0..n).map(|i| transit_id[i].wrapping_sub(c.number(i, count[i]))).collect::<Vec<i64>>(),
+        NUMBERS,
+        None,
+    )?;
     Ok(out)
 }
 
@@ -355,7 +399,9 @@ pub fn decode_transit_ids(r: &mut Reader, t: &[i64], f: &[u8], row: &[i32], low:
         return Err("transit ids: a count outside every band".into());
     }
     let rest = r.array::<i64>(n)?;
-    Ok((0..n).map(|i| c.number(i, c.base[i].wrapping_add(error[i].wrapping_mul(c.side[i]))).wrapping_add(rest[i])).collect())
+    Ok((0..n)
+        .map(|i| c.number(i, c.base[i].wrapping_add(error[i].wrapping_mul(c.side[i]))).wrapping_add(rest[i]))
+        .collect())
 }
 
 // Python ------------------------------------------------------------------------------------
@@ -371,22 +417,38 @@ fn err(e: String) -> PyErr {
 }
 
 #[pyfunction]
-fn encode_rate_stream<'py>(py: Python<'py>, t: PyReadonlyArray1<'py, i64>, rate: PyReadonlyArray1<'py, f32>, row: PyReadonlyArray1<'py, i32>) -> PyResult<Bound<'py, PyBytes>> {
+fn encode_rate_stream<'py>(
+    py: Python<'py>,
+    t: PyReadonlyArray1<'py, i64>,
+    rate: PyReadonlyArray1<'py, f32>,
+    row: PyReadonlyArray1<'py, i32>,
+) -> PyResult<Bound<'py, PyBytes>> {
     let (t, rate, row) = (t.as_slice()?, rate.as_slice()?, row.as_slice()?);
     let out = py.allow_threads(|| encode_rate(t, rate, row)).map_err(err)?;
     Ok(PyBytes::new(py, &out))
 }
 
 #[pyfunction]
-fn decode_rate_stream<'py>(py: Python<'py>, data: PyBuffer<u8>, t: PyReadonlyArray1<'py, i64>, row: PyReadonlyArray1<'py, i32>) -> PyResult<(Bound<'py, PyArray1<f32>>, usize)> {
-    let bytes = data.to_vec(py)?;
+fn decode_rate_stream<'py>(
+    py: Python<'py>,
+    data: PyBuffer<u8>,
+    t: PyReadonlyArray1<'py, i64>,
+    row: PyReadonlyArray1<'py, i32>,
+) -> PyResult<(Bound<'py, PyArray1<f32>>, usize)> {
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let (t, row) = (t.as_slice()?, row.as_slice()?);
     let mut r = Reader::new(&bytes);
     let out = py.allow_threads(|| decode_rate(&mut r, t, row)).map_err(err)?;
     Ok((out.into_pyarray(py), r.position()))
 }
 
-type PyBasis<'py> = (PyReadonlyArray1<'py, u8>, PyReadonlyArray1<'py, i32>, PyReadonlyArray1<'py, f32>, PyReadonlyArray1<'py, f32>, PyReadonlyArray2<'py, u8>);
+type PyBasis<'py> = (
+    PyReadonlyArray1<'py, u8>,
+    PyReadonlyArray1<'py, i32>,
+    PyReadonlyArray1<'py, f32>,
+    PyReadonlyArray1<'py, f32>,
+    PyReadonlyArray2<'py, u8>,
+);
 
 #[pyfunction]
 fn encode_window_stream<'py>(
@@ -397,7 +459,8 @@ fn encode_window_stream<'py>(
     transit_id: PyReadonlyArray1<'py, i64>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let (mu, t, tid) = (mu.as_slice()?, t.as_slice()?, transit_id.as_slice()?);
-    let (f, row, zeta, rate, m) = (basis.0.as_slice()?, basis.1.as_slice()?, basis.2.as_slice()?, basis.3.as_slice()?, basis.4.as_slice()?);
+    let (f, row, zeta, rate, m) =
+        (basis.0.as_slice()?, basis.1.as_slice()?, basis.2.as_slice()?, basis.3.as_slice()?, basis.4.as_slice()?);
     let out = py.allow_threads(|| encode_windows(mu, t, f, row, zeta, rate, m, tid)).map_err(err)?;
     Ok(PyBytes::new(py, &out))
 }
@@ -410,9 +473,10 @@ fn decode_window_stream<'py>(
     t: PyReadonlyArray2<'py, i64>,
     basis: PyBasis<'py>,
 ) -> PyResult<(Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<i32>>, usize)> {
-    let bytes = data.to_vec(py)?;
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let t = t.as_slice()?;
-    let (f, row, zeta, rate, m) = (basis.0.as_slice()?, basis.1.as_slice()?, basis.2.as_slice()?, basis.3.as_slice()?, basis.4.as_slice()?);
+    let (f, row, zeta, rate, m) =
+        (basis.0.as_slice()?, basis.1.as_slice()?, basis.2.as_slice()?, basis.3.as_slice()?, basis.4.as_slice()?);
     let mut r = Reader::new(&bytes);
     let (w, low) = py.allow_threads(|| decode_windows(&mut r, t, f, row, zeta, rate, m)).map_err(err)?;
     let n = low.len();
@@ -442,7 +506,7 @@ fn decode_transit_id_stream<'py>(
     row: PyReadonlyArray1<'py, i32>,
     low: PyReadonlyArray1<'py, i32>,
 ) -> PyResult<(Bound<'py, PyArray1<i64>>, usize)> {
-    let bytes = data.to_vec(py)?;
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let (t, f, row, low) = (t.as_slice()?, f.as_slice()?, row.as_slice()?, low.as_slice()?);
     let mut r = Reader::new(&bytes);
     let out = py.allow_threads(|| decode_transit_ids(&mut r, t, f, row, low)).map_err(err)?;

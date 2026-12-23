@@ -144,3 +144,13 @@ impl<'a> Reader<'a> {
         self.at
     }
 }
+
+/// The bytes of a Python buffer, such as a view of the packet, without a copy.
+pub fn buffer_bytes<'a>(buf: &'a pyo3::buffer::PyBuffer<u8>) -> pyo3::PyResult<&'a [u8]> {
+    if !buf.is_c_contiguous() || buf.item_size() != 1 {
+        return Err(pyo3::exceptions::PyValueError::new_err("Expected a contiguous byte buffer"));
+    }
+    // SAFETY: as `with_typed_slice_pco`: a contiguous buffer of `len_bytes` bytes, which
+    // Python keeps exported, and a BytesIO keeps unchanged, as long as `buf` lives.
+    Ok(unsafe { std::slice::from_raw_parts(buf.buf_ptr() as *const u8, buf.len_bytes()) })
+}

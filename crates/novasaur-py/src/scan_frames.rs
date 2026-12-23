@@ -86,7 +86,11 @@ impl SpinAxis {
     }
 
     /// Run the passes. ``code(j, expected)`` stores or restores ``y[j]``; the first pass has no words.
-    fn passes(&self, y: &mut [f32], mut code: impl FnMut(&[usize], Option<&[i32]>, &mut [f32]) -> Result<(), String>) -> Result<(), String> {
+    fn passes(
+        &self,
+        y: &mut [f32],
+        mut code: impl FnMut(&[usize], Option<&[i32]>, &mut [f32]) -> Result<(), String>,
+    ) -> Result<(), String> {
         let n = self.line.len();
         let mut axis = vec![[0.0f64; 3]; n];
         for pass in halving(n) {
@@ -126,7 +130,14 @@ impl SpinAxis {
 }
 
 /// ``scan_angles.pack_zeta``.
-pub fn encode_zeta(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: &[u8], zeta: &[f32]) -> Result<Vec<u8>, String> {
+pub fn encode_zeta(
+    t: &[i64],
+    angle: &[f64],
+    ra: &[f64],
+    dec: &[f64],
+    m: &[u8],
+    zeta: &[f32],
+) -> Result<Vec<u8>, String> {
     let axis = SpinAxis::new(t, angle, ra, dec, m);
     if zeta.len() != axis.line.len() {
         return Err("encode_zeta: one field angle per transit with a scan angle".into());
@@ -144,7 +155,14 @@ pub fn encode_zeta(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: &[u8], 
 }
 
 /// ``scan_angles.unpack_zeta`` from the eight blobs of its passes.
-pub fn decode_zeta(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: &[u8], blobs: &[&[u8]]) -> Result<Vec<f32>, String> {
+pub fn decode_zeta(
+    t: &[i64],
+    angle: &[f64],
+    ra: &[f64],
+    dec: &[f64],
+    m: &[u8],
+    blobs: &[&[u8]],
+) -> Result<Vec<f32>, String> {
     let axis = SpinAxis::new(t, angle, ra, dec, m);
     let n = axis.line.len();
     let mut y = vec![0.0f32; n];
@@ -256,7 +274,14 @@ impl Observer {
 }
 
 /// ``scan_angles.observer_residuals``: differences of float words, three per transit.
-pub fn observer_residuals(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: &[u8], values: &[f32]) -> Result<Vec<i32>, String> {
+pub fn observer_residuals(
+    t: &[i64],
+    angle: &[f64],
+    ra: &[f64],
+    dec: &[f64],
+    m: &[u8],
+    values: &[f32],
+) -> Result<Vec<i32>, String> {
     let model = Observer::new(t, angle, ra, dec, m);
     let n = model.line.len();
     if values.len() != 3 * n {
@@ -277,7 +302,14 @@ pub fn observer_residuals(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: 
 }
 
 /// ``scan_angles.restore_observer``: the values from their residuals.
-pub fn restore_observer(t: &[i64], angle: &[f64], ra: &[f64], dec: &[f64], m: &[u8], residuals: &[i32]) -> Result<Vec<f32>, String> {
+pub fn restore_observer(
+    t: &[i64],
+    angle: &[f64],
+    ra: &[f64],
+    dec: &[f64],
+    m: &[u8],
+    residuals: &[i32],
+) -> Result<Vec<f32>, String> {
     let model = Observer::new(t, angle, ra, dec, m);
     let n = model.line.len();
     if residuals.len() != 3 * n {
@@ -321,7 +353,13 @@ fn inputs<'a>(
     if !ok(t.shape()) || !ok(angle.shape()) || !ok(m.shape()) || ra.len() != n || dec.len() != n {
         return Err(PyValueError::new_err("scan frames: expected ten CCDs per transit"));
     }
-    Ok(Inputs { t: t.as_slice()?, angle: angle.as_slice()?, ra: ra.as_slice()?, dec: dec.as_slice()?, m: m.as_slice()? })
+    Ok(Inputs {
+        t: t.as_slice()?,
+        angle: angle.as_slice()?,
+        ra: ra.as_slice()?,
+        dec: dec.as_slice()?,
+        m: m.as_slice()?,
+    })
 }
 
 #[pyfunction]
@@ -352,7 +390,8 @@ fn decode_zeta_stream<'py>(
 ) -> PyResult<Bound<'py, PyArray1<f32>>> {
     let x = inputs(&t, &angle, &ra, &dec, &m)?;
     let parts: Vec<&[u8]> = blobs.iter().map(|b| b.as_slice()).collect();
-    let out = py.allow_threads(|| decode_zeta(x.t, x.angle, x.ra, x.dec, x.m, &parts)).map_err(PyValueError::new_err)?;
+    let out =
+        py.allow_threads(|| decode_zeta(x.t, x.angle, x.ra, x.dec, x.m, &parts)).map_err(PyValueError::new_err)?;
     Ok(out.into_pyarray(py))
 }
 
@@ -375,7 +414,8 @@ fn observer_residuals_py<'py>(
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
     let x = inputs(&t, &angle, &ra, &dec, &m)?;
     let v = values.as_slice()?;
-    let out = py.allow_threads(|| observer_residuals(x.t, x.angle, x.ra, x.dec, x.m, v)).map_err(PyValueError::new_err)?;
+    let out =
+        py.allow_threads(|| observer_residuals(x.t, x.angle, x.ra, x.dec, x.m, v)).map_err(PyValueError::new_err)?;
     table(py, out)
 }
 
@@ -392,7 +432,8 @@ fn restore_observer_py<'py>(
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let x = inputs(&t, &angle, &ra, &dec, &m)?;
     let r = residuals.as_slice()?;
-    let out = py.allow_threads(|| restore_observer(x.t, x.angle, x.ra, x.dec, x.m, r)).map_err(PyValueError::new_err)?;
+    let out =
+        py.allow_threads(|| restore_observer(x.t, x.angle, x.ra, x.dec, x.m, r)).map_err(PyValueError::new_err)?;
     table(py, out)
 }
 

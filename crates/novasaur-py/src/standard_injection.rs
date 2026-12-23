@@ -76,8 +76,10 @@ fn clock_phase(t: &[i64], s: &[f32]) -> Vec<f64> {
         let dt = t[i * 10 + c].wrapping_sub(slot[i] << SLOT_BITS);
         (dt as f64 / PIXEL_TIME, dt as f64 * 1.0e-9)
     };
-    let start: Vec<f64> =
-        first.iter().map(|&i| t[i * 10].wrapping_sub(slot[i] << SLOT_BITS) as f64 / PIXEL_TIME - s[i * 10] as f64).collect();
+    let start: Vec<f64> = first
+        .iter()
+        .map(|&i| t[i * 10].wrapping_sub(slot[i] << SLOT_BITS) as f64 / PIXEL_TIME - s[i * 10] as f64)
+        .collect();
     let wrapped = |i: usize| {
         let mut xy = ([0.0f64; 10], [0.0f64; 10]);
         for c in 0..10 {
@@ -95,8 +97,10 @@ fn clock_phase(t: &[i64], s: &[f32]) -> Vec<f64> {
         a[i] = row_sum(&x);
         b[i] = row_sum(&y);
     }
-    let x_mean: Vec<f64> = crate::npy::bincount(&inv, |i| a[i], groups).iter().zip(&count).map(|(s, c)| s / c).collect();
-    let y_mean: Vec<f64> = crate::npy::bincount(&inv, |i| b[i], groups).iter().zip(&count).map(|(s, c)| s / c).collect();
+    let x_mean: Vec<f64> =
+        crate::npy::bincount(&inv, |i| a[i], groups).iter().zip(&count).map(|(s, c)| s / c).collect();
+    let y_mean: Vec<f64> =
+        crate::npy::bincount(&inv, |i| b[i], groups).iter().zip(&count).map(|(s, c)| s / c).collect();
     for i in 0..n {
         let (mut x, y) = wrapped(i);
         for v in x.iter_mut() {
@@ -145,8 +149,9 @@ impl Injection {
                 fraction[k] = phase[k] + GATE_PHASE_STEPS[gates[k]] / 262144.0;
             }
         }
-        let keys: Vec<i64> =
-            (0..n).map(|i| (t[i * 10 + 1] >> SLOT_BITS).wrapping_mul(8).wrapping_add((transit_id[i] >> 12) & 7)).collect();
+        let keys: Vec<i64> = (0..n)
+            .map(|i| (t[i * 10 + 1] >> SLOT_BITS).wrapping_mul(8).wrapping_add((transit_id[i] >> 12) & 7))
+            .collect();
         let (first, group, _) = groups(&keys);
         Injection { pixels, fraction, group, first }
     }
@@ -170,11 +175,21 @@ impl Injection {
 }
 
 fn checked_gates(gates: &[i32]) -> Result<Vec<usize>, String> {
-    gates.iter().map(|&g| usize::try_from(g).ok().filter(|&g| g < 13).ok_or_else(|| "Gate out of range".to_string())).collect()
+    gates
+        .iter()
+        .map(|&g| usize::try_from(g).ok().filter(|&g| g < 13).ok_or_else(|| "Gate out of range".to_string()))
+        .collect()
 }
 
 /// ``pixel_clock.pack_injection``: column ``source_dist_to_last_ci``.
-pub fn encode(t: &[i64], s: &[f32], gates: &[i32], transit_id: &[i64], distance: &[f32], error_al: &[f32]) -> Result<Vec<u8>, String> {
+pub fn encode(
+    t: &[i64],
+    s: &[f32],
+    gates: &[i32],
+    transit_id: &[i64],
+    distance: &[f32],
+    error_al: &[f32],
+) -> Result<Vec<u8>, String> {
     let n = transit_id.len();
     if [t.len(), s.len(), gates.len(), distance.len(), error_al.len()].iter().any(|&l| l != 10 * n) {
         return Err("injection: columns of different lengths".into());
@@ -183,8 +198,18 @@ pub fn encode(t: &[i64], s: &[f32], gates: &[i32], transit_id: &[i64], distance:
     let ok: Vec<bool> = distance.iter().map(|d| d.is_finite()).collect();
     let expected: Vec<bool> = (0..10 * n).map(|k| k % 10 != 0 && error_al[k].is_finite()).collect();
     let mut out = Vec::new();
-    pack_array(&mut out, &(0..10 * n).filter(|&k| ok[k] != expected[k]).map(|k| k as u32).collect::<Vec<u32>>(), NUMBERS, None)?;
-    pack_array(&mut out, &(0..10 * n).filter(|&k| !ok[k]).map(|k| distance[k].to_bits()).collect::<Vec<u32>>(), NUMBERS, None)?;
+    pack_array(
+        &mut out,
+        &(0..10 * n).filter(|&k| ok[k] != expected[k]).map(|k| k as u32).collect::<Vec<u32>>(),
+        NUMBERS,
+        None,
+    )?;
+    pack_array(
+        &mut out,
+        &(0..10 * n).filter(|&k| !ok[k]).map(|k| distance[k].to_bits()).collect::<Vec<u32>>(),
+        NUMBERS,
+        None,
+    )?;
     let model = Injection::new(t, s, &gates, transit_id);
     let cells: Vec<usize> = (0..10 * n).filter(|&k| ok[k]).collect();
     let mut rest = vec![0i64; 10 * n];
@@ -206,21 +231,38 @@ pub fn encode(t: &[i64], s: &[f32], gates: &[i32], transit_id: &[i64], distance:
     }
     let correction: Vec<i16> = cells
         .iter()
-        .map(|&k| (rest[k].wrapping_sub(base[model.group[k / 10] * 10 + k % 10] as i64) + 1000).rem_euclid(2000).wrapping_sub(1000) as i16)
+        .map(|&k| {
+            (rest[k].wrapping_sub(base[model.group[k / 10] * 10 + k % 10] as i64) + 1000)
+                .rem_euclid(2000)
+                .wrapping_sub(1000) as i16
+        })
         .collect();
     pack_array(&mut out, &base, NUMBERS, None)?;
     pack_array(&mut out, &correction, NUMBERS, None)?;
     let (centre, side, zone) = model.expect(&cells, &base, &correction);
-    let error: Vec<i32> =
-        (0..cells.len()).map(|p| (distance[cells[p]].to_bits() as i32).wrapping_sub(centre[p]).wrapping_mul(side[p])).collect();
+    let error: Vec<i32> = (0..cells.len())
+        .map(|p| (distance[cells[p]].to_bits() as i32).wrapping_sub(centre[p]).wrapping_mul(side[p]))
+        .collect();
     for z in 0..5 {
-        pack_array(&mut out, &(0..cells.len()).filter(|&p| zone[p] == z).map(|p| error[p]).collect::<Vec<i32>>(), NUMBERS, None)?;
+        pack_array(
+            &mut out,
+            &(0..cells.len()).filter(|&p| zone[p] == z).map(|p| error[p]).collect::<Vec<i32>>(),
+            NUMBERS,
+            None,
+        )?;
     }
     Ok(out)
 }
 
 /// ``pixel_clock.unpack_injection``.
-pub fn decode(r: &mut Reader, t: &[i64], s: &[f32], gates: &[i32], transit_id: &[i64], error_al: &[f32]) -> Result<Vec<f32>, String> {
+pub fn decode(
+    r: &mut Reader,
+    t: &[i64],
+    s: &[f32],
+    gates: &[i32],
+    transit_id: &[i64],
+    error_al: &[f32],
+) -> Result<Vec<f32>, String> {
     let n = transit_id.len();
     if [t.len(), s.len(), gates.len(), error_al.len()].iter().any(|&l| l != 10 * n) {
         return Err("injection: columns of different lengths".into());
@@ -264,7 +306,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
-type PyClock<'py> = (PyReadonlyArray2<'py, i64>, PyReadonlyArray2<'py, f32>, PyReadonlyArray2<'py, i32>, PyReadonlyArray1<'py, i64>);
+type PyClock<'py> =
+    (PyReadonlyArray2<'py, i64>, PyReadonlyArray2<'py, f32>, PyReadonlyArray2<'py, i32>, PyReadonlyArray1<'py, i64>);
 
 #[pyfunction]
 fn encode_injection_stream<'py>(
@@ -286,7 +329,7 @@ fn decode_injection_stream<'py>(
     clock: PyClock<'py>,
     error_al: PyReadonlyArray2<'py, f32>,
 ) -> PyResult<(Bound<'py, PyArray2<f32>>, usize)> {
-    let bytes = data.to_vec(py)?;
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let (t, s, g, tid) = (clock.0.as_slice()?, clock.1.as_slice()?, clock.2.as_slice()?, clock.3.as_slice()?);
     let e = error_al.as_slice()?;
     let mut r = Reader::new(&bytes);

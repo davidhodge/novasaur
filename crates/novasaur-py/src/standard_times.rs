@@ -67,7 +67,10 @@ impl Inputs<'_> {
         if self.row.iter().any(|&r| !(0..8).contains(&r)) {
             return Err("standard times: detector row out of range".into());
         }
-        self.gates.iter().map(|&g| usize::try_from(g).ok().filter(|&g| g < 13).ok_or_else(|| "Gate out of range".to_string())).collect()
+        self.gates
+            .iter()
+            .map(|&g| usize::try_from(g).ok().filter(|&g| g < 13).ok_or_else(|| "Gate out of range".to_string()))
+            .collect()
     }
 }
 
@@ -89,7 +92,8 @@ fn percentiles(x: &[f32], q: &[f64]) -> Vec<f64> {
     q.iter()
         .map(|&q| {
             let v = (n - 1) as f64 * (q / 100.0);
-            let (prev, next) = if v >= (n - 1) as f64 { (n - 1, n - 1) } else { (v.floor() as usize, v.floor() as usize + 1) };
+            let (prev, next) =
+                if v >= (n - 1) as f64 { (n - 1, n - 1) } else { (v.floor() as usize, v.floor() as usize + 1) };
             let g = v - prev as f64;
             let (a, b) = (s[prev], s[next]);
             let d = (b - a) as f64;
@@ -263,7 +267,9 @@ impl Frame {
 
     /// AF5 times without the residuals.
     fn expected(&self, i: usize) -> i64 {
-        (self.slots[self.slot[i]] << SLOT_BITS).wrapping_add(self.polynomial(i)).wrapping_add(self.offset[self.group[i]])
+        (self.slots[self.slot[i]] << SLOT_BITS)
+            .wrapping_add(self.polynomial(i))
+            .wrapping_add(self.offset[self.group[i]])
     }
 
     /// Order the rows by group, slot and position across the scan.
@@ -285,8 +291,11 @@ impl Frame {
         let keys: Vec<u64> = by_slot.iter().map(|&i| self.group[i] as u64).collect();
         self.order = radix_order(&keys).into_iter().map(|k| by_slot[k as usize]).collect();
         let low = slot.iter().copied().min().unwrap_or(0);
-        let key: Vec<i64> =
-            self.order.iter().map(|&i| ((self.group[i] as i64) << 32).wrapping_add(slot[i].wrapping_sub(low))).collect();
+        let key: Vec<i64> = self
+            .order
+            .iter()
+            .map(|&i| ((self.group[i] as i64) << 32).wrapping_add(slot[i].wrapping_sub(low)))
+            .collect();
         let mut seg = 0;
         self.segment = Vec::with_capacity(n);
         for p in 0..n {
@@ -325,7 +334,9 @@ impl Rows {
             (0..n).map(|i| z[i] - total[frame.segment[i]] / count[frame.segment[i]]).collect::<Vec<f64>>()
         };
         let x = centred(&o.iter().map(|&i| frame.across[i]).collect::<Vec<f64>>());
-        let dt = centred(&t5.iter().map(|&t| t.wrapping_sub(t >> SLOT_BITS << SLOT_BITS) as f64 * 1.0e-9).collect::<Vec<f64>>());
+        let dt = centred(
+            &t5.iter().map(|&t| t.wrapping_sub(t >> SLOT_BITS << SLOT_BITS) as f64 * 1.0e-9).collect::<Vec<f64>>(),
+        );
         let mut base = vec![0i64; n * 10];
         let mut seen = vec![false; n * 10];
         let mut variance = vec![0.0f64; n * 10];
@@ -448,11 +459,19 @@ impl TenthGrid {
 }
 
 /// `times.pack_lost`.
-fn pack_lost(out: &mut Vec<u8>, base: &[i64], t5: &[i64], gates: &[usize], clock: &[[f64; 2]], t: &[i64]) -> Result<(), String> {
+fn pack_lost(
+    out: &mut Vec<u8>,
+    base: &[i64],
+    t5: &[i64],
+    gates: &[usize],
+    clock: &[[f64; 2]],
+    t: &[i64],
+) -> Result<(), String> {
     let grid = TenthGrid::new(base, t5, gates, clock);
     let n = t.len();
     let number: Vec<i64> = (0..n).map(|i| grid.number(t[i], i)).collect();
-    let rest: Vec<i64> = (0..n).map(|i| t[i].wrapping_sub(grid.origin[i]).wrapping_sub(grid.time(number[i], i))).collect();
+    let rest: Vec<i64> =
+        (0..n).map(|i| t[i].wrapping_sub(grid.origin[i]).wrapping_sub(grid.time(number[i], i))).collect();
     let hit: Vec<bool> = rest.iter().map(|r| r.wrapping_abs() < 12).collect();
     pack_array(out, &hit.iter().map(|&h| h as i16).collect::<Vec<i16>>(), NUMBERS, None)?;
     let pick = |f: &dyn Fn(usize) -> i64, want: bool| (0..n).filter(|&i| hit[i] == want).map(f).collect::<Vec<i64>>();
@@ -461,7 +480,13 @@ fn pack_lost(out: &mut Vec<u8>, base: &[i64], t5: &[i64], gates: &[usize], clock
     pack_array(out, &pick(&|i| t[i].wrapping_sub(base[i]), false), NUMBERS, None)
 }
 
-fn unpack_lost(r: &mut Reader, base: &[i64], t5: &[i64], gates: &[usize], clock: &[[f64; 2]]) -> Result<Vec<i64>, String> {
+fn unpack_lost(
+    r: &mut Reader,
+    base: &[i64],
+    t5: &[i64],
+    gates: &[usize],
+    clock: &[[f64; 2]],
+) -> Result<Vec<i64>, String> {
     let grid = TenthGrid::new(base, t5, gates, clock);
     let n = base.len();
     let hit: Vec<bool> = r.array::<i16>(n)?.into_iter().map(|h| h != 0).collect();
@@ -501,7 +526,12 @@ fn steps(
     let mut last: Option<(Vec<f64>, Vec<i64>, Vec<i64>, f64)> = None;
     for (p, &c) in CCD_ORDER.iter().enumerate() {
         let plane: Vec<Vec<f64>> = (0..3)
-            .map(|k| planes[(p * 3 + k) * segments..(p * 3 + k + 1) * segments].iter().map(|&v| v as f64 * PLANE_STEPS[k]).collect())
+            .map(|k| {
+                planes[(p * 3 + k) * segments..(p * 3 + k + 1) * segments]
+                    .iter()
+                    .map(|&v| v as f64 * PLANE_STEPS[k])
+                    .collect()
+            })
             .collect();
         let variance = Rows::column(&rows.variance, c);
         let seen = Rows::column(&rows.seen, c);
@@ -743,7 +773,7 @@ fn decode_standard_times<'py>(
 ) -> PyResult<(Bound<'py, PyArray2<i64>>, usize)> {
     let inp = view(&inputs)?;
     let n = inp.len();
-    let bytes = data.to_vec(py)?;
+    let bytes = crate::blobs::buffer_bytes(&data)?;
     let (t, used) = py.allow_threads(|| decode(&bytes, &inp)).map_err(PyValueError::new_err)?;
     let t = numpy::ndarray::Array2::from_shape_vec((n, 10), t).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok((t.into_pyarray(py), used))

@@ -10,10 +10,12 @@ use crate::fits::{add_blocks, dispatch_robust_fit, Block, Design};
 use crate::lanes::log2_into;
 use crate::maths::{det_sincos_scalar, det_solve_small, DEG2RAD, RAD2DEG};
 use crate::npy::{
-    argsort_f64, argsort_i64, central_ccd, clip, cross, floor_divide, float_key, maximum, median, minimum,
+    argsort_f64, argsort_i64, central_ccd, clip, cross, float_key, floor_divide, maximum, median, minimum,
     nan_to_num_f32, reduceat_segment, rint, runs, sum3, to_i16, to_i32, unzigzag16, unzigzag64, zigzag16, zigzag64,
 };
-use crate::positions::{al_to_lattice, center_rows, lattice_to_al, nan_to_num, to_i64, unrotate_search, Center, Lattice, Motion};
+use crate::positions::{
+    al_to_lattice, center_rows, lattice_to_al, nan_to_num, to_i64, unrotate_search, Center, Lattice, Motion,
+};
 use crate::row_group::{decode_sky_mapper_positions, encode_sky_mapper_positions};
 use crate::scan_frames::scan_frame;
 use crate::sorting::{radix_order, rank_keys};
@@ -310,7 +312,8 @@ fn refine(
     for (m, ch) in model.iter().zip(&change) {
         let fine = [0, 1, 2].map(|c| m[c] as f64 + ch[c]);
         let narrow = fine.map(|v| v as f32);
-        digits.push([0, 1, 2].map(|c| to_i16(clip(rint((fine[c] - narrow[c] as f64) * 67108864.0), -32768.0, 32767.0))));
+        digits
+            .push([0, 1, 2].map(|c| to_i16(clip(rint((fine[c] - narrow[c] as f64) * 67108864.0), -32768.0, 32767.0))));
         coarse.push(narrow);
     }
     (coarse, digits)
@@ -389,11 +392,8 @@ impl<'a> Frame<'a> {
         for i in 0..n {
             let t = &r.t[i * 10..i * 10 + 10];
             let f = (t[1].wrapping_sub(t[0]) < 8000000000) as i64;
-            let zeta = if narrow {
-                (nan_to_num_f32(r.zeta[i]) / step) as f64
-            } else {
-                nan_to_num(r.zeta[i] as f64) / 0.099
-            };
+            let zeta =
+                if narrow { (nan_to_num_f32(r.zeta[i]) / step) as f64 } else { nan_to_num(r.zeta[i] as f64) / 0.099 };
             row.push(8 * f + to_i64(rint((4.0 + (f as f64 - 0.5) * 1.23) - zeta)));
             period.push(t[0].div_euclid(2048000000000));
             for k in 0..10 {
@@ -729,10 +729,14 @@ impl Distortion {
         pack_array(out, &[zigzag64(centre)], NUMBERS_TIGHT, None)?;
         let blocks = self.blocks();
         let mut coefs = Vec::with_capacity(3);
-        for (a, block) in dispatch_robust_fit(&blocks, &y, damping, &[50.0, 0.32, 0.13, 0.08]).into_iter().zip(&blocks) {
+        for (a, block) in dispatch_robust_fit(&blocks, &y, damping, &[50.0, 0.32, 0.13, 0.08]).into_iter().zip(&blocks)
+        {
             let width = block.ridge.len();
             let q: Vec<i32> = a.iter().map(|&v| to_i32(clip(rint(v * 64.0), -2147483647.0, 2147483647.0))).collect();
-            let transposed: Vec<i32> = (0..width).flat_map(|w| (0..block.n_groups).map(move |g| (g, w))).map(|(g, w)| q[g * width + w]).collect();
+            let transposed: Vec<i32> = (0..width)
+                .flat_map(|w| (0..block.n_groups).map(move |g| (g, w)))
+                .map(|(g, w)| q[g * width + w])
+                .collect();
             pack_array(out, &transposed, NUMBERS_TIGHT, None)?;
             coefs.push(q.iter().map(|&v| v as f64 / 64.0).collect());
         }
@@ -753,8 +757,20 @@ impl Distortion {
 
 /// Codes the coefficients and residuals of the primary coordinate in one direction.
 trait Part {
-    fn displacement(&mut self, model: &Distortion, target: &dyn Fn() -> Vec<f64>, damping: &[f64]) -> Result<Vec<f64>, String>;
-    fn residuals(&mut self, y: &mut [i64], i: &[usize], c: usize, expected: &[i64], order: &[usize]) -> Result<(), String>;
+    fn displacement(
+        &mut self,
+        model: &Distortion,
+        target: &dyn Fn() -> Vec<f64>,
+        damping: &[f64],
+    ) -> Result<Vec<f64>, String>;
+    fn residuals(
+        &mut self,
+        y: &mut [i64],
+        i: &[usize],
+        c: usize,
+        expected: &[i64],
+        order: &[usize],
+    ) -> Result<(), String>;
 }
 
 struct Writer {
@@ -762,11 +778,23 @@ struct Writer {
 }
 
 impl Part for Writer {
-    fn displacement(&mut self, model: &Distortion, target: &dyn Fn() -> Vec<f64>, damping: &[f64]) -> Result<Vec<f64>, String> {
+    fn displacement(
+        &mut self,
+        model: &Distortion,
+        target: &dyn Fn() -> Vec<f64>,
+        damping: &[f64],
+    ) -> Result<Vec<f64>, String> {
         model.fit(&target(), damping, &mut self.out)
     }
 
-    fn residuals(&mut self, y: &mut [i64], i: &[usize], c: usize, expected: &[i64], order: &[usize]) -> Result<(), String> {
+    fn residuals(
+        &mut self,
+        y: &mut [i64],
+        i: &[usize],
+        c: usize,
+        expected: &[i64],
+        order: &[usize],
+    ) -> Result<(), String> {
         let d: Vec<u64> = order.iter().map(|&o| zigzag64(y[i[o] * 10 + c].wrapping_sub(expected[o]))).collect();
         pack_array(&mut self.out, &d, NUMBERS_TIGHT, None)
     }
@@ -777,11 +805,23 @@ struct ReaderPart<'a, 'b> {
 }
 
 impl Part for ReaderPart<'_, '_> {
-    fn displacement(&mut self, model: &Distortion, _target: &dyn Fn() -> Vec<f64>, _damping: &[f64]) -> Result<Vec<f64>, String> {
+    fn displacement(
+        &mut self,
+        model: &Distortion,
+        _target: &dyn Fn() -> Vec<f64>,
+        _damping: &[f64],
+    ) -> Result<Vec<f64>, String> {
         model.read(self.r)
     }
 
-    fn residuals(&mut self, y: &mut [i64], i: &[usize], c: usize, expected: &[i64], order: &[usize]) -> Result<(), String> {
+    fn residuals(
+        &mut self,
+        y: &mut [i64],
+        i: &[usize],
+        c: usize,
+        expected: &[i64],
+        order: &[usize],
+    ) -> Result<(), String> {
         let d = self.r.array::<u64>(i.len())?;
         let mut value = expected.to_vec();
         for (&o, &u) in order.iter().zip(&d) {
@@ -814,8 +854,10 @@ fn primary(f: &Frame, g: &Lattice, forecast_al: &[f64], y: &mut [i64], part: &mu
         let j: Vec<usize> = i.iter().zip(&chained).filter(|(_, &ch)| ch).map(|(&k, _)| k).collect();
         let mut al: Vec<f64> = i.iter().map(|&k| forecast_al[k * 10 + c]).collect();
         if !j.is_empty() {
-            let moved: Vec<f64> =
-                j.iter().map(|&k| SCAN_RATE * f.ungated[k * 10 + c].wrapping_sub(f.ungated[k * 10 + reference]) as f64).collect();
+            let moved: Vec<f64> = j
+                .iter()
+                .map(|&k| SCAN_RATE * f.ungated[k * 10 + c].wrapping_sub(f.ungated[k * 10 + reference]) as f64)
+                .collect();
             let window: Vec<f64> = j.iter().map(|&k| r.window[k * 10 + c] as f64).collect();
             let pick = |x: &[f64]| j.iter().map(|&k| x[k]).collect::<Vec<f64>>();
             let t5: Vec<i64> = j.iter().map(|&k| r.t[k * 10 + 5]).collect();
@@ -869,7 +911,16 @@ fn primary(f: &Frame, g: &Lattice, forecast_al: &[f64], y: &mut [i64], part: &mu
 // Secondary coordinate ------------------------------------------------------------------
 
 /// `StandardPositions.predict_secondary`: a running ridge line over the decoded CCDs.
-fn secondary(f: &Frame, g: &Lattice, forecast_al: &[f64], model: &[[f64; 3]], motion: &TransitMotion, y: &[i64], raw: &[i64], undo: bool) -> Vec<i64> {
+fn secondary(
+    f: &Frame,
+    g: &Lattice,
+    forecast_al: &[f64],
+    model: &[[f64; 3]],
+    motion: &TransitMotion,
+    y: &[i64],
+    raw: &[i64],
+    undo: bool,
+) -> Vec<i64> {
     let star: Vec<f64> = f.star.iter().flat_map(|&s| model[s]).collect();
     let centre = Center {
         t: f.rows.t,
@@ -1016,11 +1067,24 @@ pub fn encode(r: &Rows, al: &[f64], ac: &[f64], threads: usize) -> Result<Vec<u8
     // Rotation and its tags.
     let rotation = Rotation::new(&f, &x, &y, &qx, &qy);
     let pick = |a: &[f64]| rotation.cells.iter().map(|&k| a[k]).collect::<Vec<f64>>();
-    let tag = unrotate_search(&rotation.radians, &rotation.angle, &rotation.a, &rotation.b, &rotation.divisor, &pick(al), &pick(ac), threads);
+    let tag = unrotate_search(
+        &rotation.radians,
+        &rotation.angle,
+        &rotation.a,
+        &rotation.b,
+        &rotation.divisor,
+        &pick(al),
+        &pick(ac),
+        threads,
+    );
     let (al2, ac2) = rotation.apply(&tag, n);
     let mut rest = Vec::new();
     for (a, b) in [(al, &al2), (ac, &ac2)] {
-        let d: Vec<u64> = rotation.cells.iter().map(|&k| zigzag64((a[k].to_bits() as i64).wrapping_sub(b[k].to_bits() as i64))).collect();
+        let d: Vec<u64> = rotation
+            .cells
+            .iter()
+            .map(|&k| zigzag64((a[k].to_bits() as i64).wrapping_sub(b[k].to_bits() as i64)))
+            .collect();
         pack_array(&mut rest, &d, NUMBERS_TIGHT, None)?;
     }
     let mut tag_of = vec![0u8; n * 10];
@@ -1028,7 +1092,8 @@ pub fn encode(r: &Rows, al: &[f64], ac: &[f64], threads: usize) -> Result<Vec<u8
         tag_of[k] = tag[p];
     }
     drop((rotation, al2, ac2));
-    let timed: Vec<usize> = f.order.iter().flat_map(|&i| (0..10).map(move |c| i * 10 + c)).filter(|&k| f.v[k]).collect();
+    let timed: Vec<usize> =
+        f.order.iter().flat_map(|&i| (0..10).map(move |c| i * 10 + c)).filter(|&k| f.v[k]).collect();
     let divisor: Vec<i16> = timed.iter().map(|&k| ((tag_of[k] & 31) as i32 - 12) as i8 as i16).collect();
     let step: Vec<u16> = timed.iter().map(|&k| (tag_of[k] >> 5) as u16).collect();
     let possible: Vec<u8> = timed.iter().map(|&k| possible_step(r.angle[k])).collect();
@@ -1036,7 +1101,8 @@ pub fn encode(r: &Rows, al: &[f64], ac: &[f64], threads: usize) -> Result<Vec<u8
     pack_array(&mut tags, &smooth(&divisor).into_iter().map(zigzag16).collect::<Vec<u16>>(), NUMBERS_TIGHT, None)?;
     if step.iter().zip(&possible).all(|(&s, &p)| s == 0 || s == p as u16) {
         tags.push(1);
-        let free: Vec<u16> = step.iter().zip(&possible).filter(|(_, &p)| p != 0).map(|(&s, _)| (s != 0) as u16).collect();
+        let free: Vec<u16> =
+            step.iter().zip(&possible).filter(|(_, &p)| p != 0).map(|(&s, _)| (s != 0) as u16).collect();
         pack_array(&mut tags, &free, NUMBERS_TIGHT, None)?;
     } else {
         tags.push(0);
@@ -1059,8 +1125,24 @@ pub fn encode(r: &Rows, al: &[f64], ac: &[f64], threads: usize) -> Result<Vec<u8
     drop(residual);
     let sm = sky_mapper_inputs(&f, &x, &y, &qx, &qy);
     let (yd0, ct0) = encode_sky_mapper_positions(
-        &y, &x, &sm.v, &f.c, &f.s, &sm.use_y, &qx, &qy, &forecast_ac, &forecast_al, &sm.anchor, &sm.al, &sm.ac, &f.row,
-        &f.period, &f.ungated, r.window, threads,
+        &y,
+        &x,
+        &sm.v,
+        &f.c,
+        &f.s,
+        &sm.use_y,
+        &qx,
+        &qy,
+        &forecast_ac,
+        &forecast_al,
+        &sm.anchor,
+        &sm.al,
+        &sm.ac,
+        &f.row,
+        &f.period,
+        &f.ungated,
+        r.window,
+        threads,
     );
     for part in [&yd0, &ct0] {
         for rows in sky_mapper_streams(&f) {
@@ -1094,12 +1176,14 @@ pub fn decode(r: &Rows, data: &[u8], threads: usize) -> Result<(Vec<f64>, Vec<f6
     let coarse_flat = rd.array::<f32>(3 * sources)?;
     let digits_flat = rd.array::<u16>(3 * sources)?;
     let coarse: Vec<[f32; 3]> = (0..sources).map(|s| [0, 1, 2].map(|c| coarse_flat[c * sources + s])).collect();
-    let digits: Vec<[i16; 3]> = (0..sources).map(|s| [0, 1, 2].map(|c| unzigzag16(digits_flat[c * sources + s]))).collect();
+    let digits: Vec<[i16; 3]> =
+        (0..sources).map(|s| [0, 1, 2].map(|c| unzigzag16(digits_flat[c * sources + s]))).collect();
     let model = full_model(&coarse, &digits);
     let (forecast_ac, forecast_al) = scaled_forecast(r, &model, &f.star);
 
     // Tags.
-    let timed: Vec<usize> = f.order.iter().flat_map(|&i| (0..10).map(move |c| i * 10 + c)).filter(|&k| f.v[k]).collect();
+    let timed: Vec<usize> =
+        f.order.iter().flat_map(|&i| (0..10).map(move |c| i * 10 + c)).filter(|&k| f.v[k]).collect();
     let smoothed = rd.array::<u16>(timed.len())?;
     let divisor = unsmooth(&smoothed.iter().map(|&u| unzigzag16(u) as i8 as i16).collect::<Vec<i16>>());
     let plain = rd.take(1)?[0] == 0;
@@ -1138,8 +1222,24 @@ pub fn decode(r: &Rows, data: &[u8], threads: usize) -> Result<(Vec<f64>, Vec<f6
     }
     let sm = sky_mapper_inputs(&f, &x, &y, &qx, &qy);
     let (y0, x0) = decode_sky_mapper_positions(
-        &first[0], &first[1], &sm.v, &f.c, &f.s, &sm.use_y, &qx, &qy, &forecast_ac, &forecast_al, &sm.anchor, &sm.al,
-        &sm.ac, &f.row, &f.period, &f.ungated, r.window, threads,
+        &first[0],
+        &first[1],
+        &sm.v,
+        &f.c,
+        &f.s,
+        &sm.use_y,
+        &qx,
+        &qy,
+        &forecast_ac,
+        &forecast_al,
+        &sm.anchor,
+        &sm.al,
+        &sm.ac,
+        &f.row,
+        &f.period,
+        &f.ungated,
+        r.window,
+        threads,
     );
     for i in 0..n {
         y[i * 10] = y0[i];
@@ -1193,22 +1293,22 @@ type PyDetector<'py> = (
 
 fn view<'a>(p: &'a PyRows<'_>) -> PyResult<Rows<'a>> {
     Ok(Rows {
-        angle: p.0.0.as_slice()?,
-        t: p.0.1.as_slice()?,
-        source: p.0.2.as_slice()?,
-        ra: p.0.3.as_slice()?,
-        dec: p.0.4.as_slice()?,
-        factor_al: p.0.5.as_slice()?,
-        factor_ac: p.0.6.as_slice()?,
-        correction: p.0.7.as_slice()?,
-        zeta: p.1.0.as_slice()?,
-        rate: p.1.1.as_slice()?,
-        gates: p.1.2.as_slice()?,
-        window: p.1.3.as_slice()?,
-        transit_id: p.1.4.as_slice()?,
-        g_mag: p.1.5.as_slice()?,
-        g_class: p.1.6.as_slice()?,
-        colour: p.1.7.as_slice()?,
+        angle: p.0 .0.as_slice()?,
+        t: p.0 .1.as_slice()?,
+        source: p.0 .2.as_slice()?,
+        ra: p.0 .3.as_slice()?,
+        dec: p.0 .4.as_slice()?,
+        factor_al: p.0 .5.as_slice()?,
+        factor_ac: p.0 .6.as_slice()?,
+        correction: p.0 .7.as_slice()?,
+        zeta: p.1 .0.as_slice()?,
+        rate: p.1 .1.as_slice()?,
+        gates: p.1 .2.as_slice()?,
+        window: p.1 .3.as_slice()?,
+        transit_id: p.1 .4.as_slice()?,
+        g_mag: p.1 .5.as_slice()?,
+        g_class: p.1 .6.as_slice()?,
+        colour: p.1 .7.as_slice()?,
     })
 }
 

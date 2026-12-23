@@ -88,7 +88,8 @@ def test_observer(frame):
     error = scan_angles.observer_residuals(t, angle, ra, dec, m, values)
     same(error, ref_scan_angles.observer_residuals(t, angle, ra, dec, m, values))
     same(scan_angles.restore_observer(t, angle, ra, dec, m, error), values)
-    same(scan_angles.restore_observer(t, angle, ra, dec, m, error), ref_scan_angles.restore_observer(t, angle, ra, dec, m, error))
+    restored = scan_angles.restore_observer(t, angle, ra, dec, m, error)
+    same(restored, ref_scan_angles.restore_observer(t, angle, ra, dec, m, error))
     packed = scan_angles.pack_observer(t, angle, ra, dec, m, values)
     assert packed == ref_scan_angles.pack_observer(t, angle, ra, dec, m, values)
     for got, want in zip(
@@ -310,7 +311,8 @@ def colour_columns(sizes, seed):
         factor[odd & np.isfinite(error)] = np.nan
         factor[(rng.random(factor.shape) < 0.03) & np.isfinite(error)] = -0.0
         absent = ~np.isfinite(error)
-        words[absent] = np.where(rng.random(int(absent.sum())) < 0.5, 0x7FC00000, rng.integers(0, 2**32, int(absent.sum())))
+        count = int(absent.sum())
+        words[absent] = np.where(rng.random(count) < 0.5, 0x7FC00000, rng.integers(0, 2**32, count))
     return first, second, error_al, error_ac, columns
 
 
@@ -452,8 +454,9 @@ def test_rate(n):
     rate[rng.random(n) < 0.02] = -0.0
     rate[rng.random(n) < 0.01] = np.inf
     for mode in range(5):
-        order = ref_windows._rate_order(t, row, mode)
-        assert windows.pack_rate_stream(t, rate, row, mode, order) == ref_windows.pack_rate_stream(t, rate, row, mode, order)
+        # Every mode, not only the shortest: the decoder repeats the predictions of the encoder.
+        forced = bytes([mode]) + ref_windows.pack_rate_stream(t, rate, row, mode)
+        same(windows.unpack_rate(io.BytesIO(forced), t, row), rate)
     packed = windows.pack_rate(t, rate, row)
     assert packed == ref_windows.pack_rate(t, rate, row)
     r = io.BytesIO(packed + b"tail")
