@@ -21,6 +21,7 @@ mod residual_net;
 mod row_group;
 mod scan_frames;
 mod sorting;
+mod standard_colours;
 mod standard_positions;
 mod standard_times;
 mod spin;
@@ -1785,6 +1786,7 @@ fn _novasaur_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     image_errors::register(m)?;
     colours::register(m)?;
     scan_frames::register(m)?;
+    standard_colours::register(m)?;
     standard_positions::register(m)?;
     standard_times::register(m)?;
     Ok(())

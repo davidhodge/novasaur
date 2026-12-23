@@ -998,11 +998,11 @@ fn untranspose(flat: &[f32]) -> Vec<f32> {
     (0..k).flat_map(|i| [flat[i], flat[k + i], flat[2 * k + i]]).collect()
 }
 
-struct Streams<'a> {
-    grp: Vec<&'a [f32]>,
-    cfg: Vec<&'a [f32]>,
-    delta: Vec<&'a [i32]>,
-    raw: Vec<&'a [u32]>,
+pub(crate) struct Streams<'a> {
+    pub(crate) grp: Vec<&'a [f32]>,
+    pub(crate) cfg: Vec<&'a [f32]>,
+    pub(crate) delta: Vec<&'a [i32]>,
+    pub(crate) raw: Vec<&'a [u32]>,
 }
 
 const ORDER12: [usize; 10] = [5, 2, 8, 3, 7, 4, 6, 1, 9, 0];
@@ -1034,7 +1034,7 @@ pub fn step(x: f64, k: &[f64; 5], d: u32) -> u32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn colour12(
+pub(crate) fn colour12(
     words: &mut [u32],
     s: &Streams,
     ok: &[u8],
@@ -1119,7 +1119,7 @@ fn colour12(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn colour13(
+pub(crate) fn colour13(
     words: &mut [u32],
     s: &Streams,
     ok: &[u8],

@@ -266,3 +266,69 @@ def test_damaged_times_raise():
             standard_times.unpack_standard_times(io.BytesIO(bytes(damaged)), *columns)
         except ValueError:
             pass
+
+
+# Colours ----------------------------------------------------------------------
+
+from reference import standard_colours as ref_colours  # noqa: E402
+
+from novasaur.gaia.decoder import valid_rows  # noqa: E402
+from novasaur.gaia.standard import colours  # noqa: E402
+
+
+@pytest.mark.parametrize("n", [0, 1, 39, 40, 41, 81, 4001])
+def test_colour_blocks(n):
+    rng = np.random.default_rng(n)
+    x = np.rint(rng.standard_cauchy(n) * 40).clip(-(2.0**31), 2.0**31 - 1).astype("i4")
+    x[: n // 3] = np.cumsum(rng.integers(-3, 4, n // 3)).astype("i4")
+    if n:
+        x[-1] = np.iinfo("i4").min
+        x[0] = np.iinfo("i4").max
+    packed = colours._pack_blocks(x)
+    assert packed == ref_colours._pack_blocks(x)
+    r = io.BytesIO(packed + b"tail")
+    same(colours._unpack_blocks(r), x)
+    assert r.read() == b"tail"
+    same(colours._unpack_blocks(io.BytesIO(packed)), ref_colours._unpack_blocks(io.BytesIO(packed)))
+
+
+def colour_columns(sizes, seed):
+    file, valid, _ = epoch_columns(sizes, 10**6)
+    a = file.columns
+    rng = np.random.default_rng(seed)
+    m = np.isfinite(a[8])
+    error_al, error_ac = a[28].copy(), a[29].copy()
+    error_al[rng.random(error_al.shape) < 0.1] = np.nan
+    error_ac[rng.random(error_ac.shape) < 0.1] = np.nan
+    g_class = file.catalogue[31].copy()
+    g_class[rng.random(len(g_class)) < 0.3] = 1
+    columns = m, a[32], a[2], a[6], valid_rows(a[9], valid), a[34], a[36], g_class
+    first, second = a[12].copy(), a[13].copy()
+    for factor, error in ((first, error_al), (second, error_ac)):
+        words = factor.view("u4")
+        odd = rng.random(factor.shape) < 0.03
+        factor[odd & np.isfinite(error)] = np.nan
+        factor[(rng.random(factor.shape) < 0.03) & np.isfinite(error)] = -0.0
+        absent = ~np.isfinite(error)
+        words[absent] = np.where(rng.random(int(absent.sum())) < 0.5, 0x7FC00000, rng.integers(0, 2**32, int(absent.sum())))
+    return first, second, error_al, error_ac, columns
+
+
+@pytest.mark.parametrize("sizes", [(1,), (30,), (1200, 40)], ids=["one-row", "short", "long"])
+def test_colours(sizes):
+    first, second, error_al, error_ac, columns = colour_columns(sizes, len(sizes))
+    stream, shift = colours.pack_colours(first, error_al, *columns)
+    want, want_shift = ref_colours.pack_colours(first, error_al, *columns)
+    assert stream == want
+    same(shift, want_shift)
+    across, _ = colours.pack_colours(second, error_ac, *columns, shift=shift)
+    assert across == ref_colours.pack_colours(second, error_ac, *columns, shift=shift)[0]
+    got, got_shift = colours.unpack_colours(stream, error_al, *columns)
+    same(got, first)
+    same(got_shift, shift)
+    same(got, ref_colours.unpack_colours(stream, error_al, *columns)[0])
+    got, _ = colours.unpack_colours(across, error_ac, *columns, shift=shift)
+    same(got, second)
+    for damaged in (stream[:-1], stream + b"\0", across[: len(across) // 2]):
+        with pytest.raises(ValueError):
+            colours.unpack_colours(damaged, error_al, *columns)

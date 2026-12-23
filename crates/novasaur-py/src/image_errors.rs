@@ -140,8 +140,29 @@ fn log2_table() -> &'static [f64] {
     TABLE.get_or_init(|| (0..1_u32 << 16).map(|k| libm::log2(1.0 + k as f64)).collect())
 }
 
-/// Mean of log2(1 + |v|) over each block of 40 values, for the values and for
-/// their first differences. Sums follow NumPy's eight running lanes.
+/// Mean of log2(1 + |v|) over each block of 40 values, for the values and for their
+/// first differences. Sums follow NumPy's eight running lanes.
+pub(crate) fn block_means(values: &[i32], diffs: &[i32]) -> (Vec<f64>, Vec<f64>) {
+    let table = log2_table();
+    let mean = |v: &[i32]| -> Vec<f64> {
+        v.chunks_exact(40)
+            .map(|block| {
+                let mut lanes = [0.0_f64; 8];
+                for (r, eight) in block.chunks_exact(8).enumerate() {
+                    for (lane, &x) in lanes.iter_mut().zip(eight) {
+                        let k = x.unsigned_abs() as usize;
+                        let l = if k < table.len() { table[k] } else { libm::log2(1.0 + k as f64) };
+                        *lane = if r == 0 { l } else { *lane + l };
+                    }
+                }
+                let [a, b, c, d, e, f, g, h] = lanes;
+                (((a + b) + (c + d)) + ((e + f) + (g + h))) / 40.0
+            })
+            .collect()
+    };
+    (mean(values), mean(diffs))
+}
+
 #[pyfunction]
 #[allow(clippy::type_complexity)]
 fn block_scale<'py>(
@@ -153,26 +174,7 @@ fn block_scale<'py>(
     if values.len() != diffs.len() || values.len() % 40 != 0 {
         return Err(bad("block scale: whole blocks of 40 values expected"));
     }
-    let (a, d) = py.allow_threads(|| {
-        let table = log2_table();
-        let mean = |v: &[i32]| -> Vec<f64> {
-            v.chunks_exact(40)
-                .map(|block| {
-                    let mut lanes = [0.0_f64; 8];
-                    for (r, eight) in block.chunks_exact(8).enumerate() {
-                        for (lane, &x) in lanes.iter_mut().zip(eight) {
-                            let k = x.unsigned_abs() as usize;
-                            let l = if k < table.len() { table[k] } else { libm::log2(1.0 + k as f64) };
-                            *lane = if r == 0 { l } else { *lane + l };
-                        }
-                    }
-                    let [a, b, c, d, e, f, g, h] = lanes;
-                    (((a + b) + (c + d)) + ((e + f) + (g + h))) / 40.0
-                })
-                .collect()
-        };
-        (mean(values), mean(diffs))
-    });
+    let (a, d) = py.allow_threads(|| block_means(values, diffs));
     Ok((Array1::from_vec(a).into_pyarray(py), Array1::from_vec(d).into_pyarray(py)))
 }
 
