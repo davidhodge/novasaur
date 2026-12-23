@@ -88,3 +88,59 @@ pub fn decode_exact<T: pco::data_types::Number>(blob: &[u8], len: usize) -> Resu
     }
     Ok(x)
 }
+
+/// Level of `streams.ZSTD_TIGHT`.
+pub const ZSTD_TIGHT: i32 = 19;
+
+/// ``streams.pack_smaller`` of 16-bit words: Pcodec or byte-shuffled Zstandard, whichever is smaller.
+pub fn pack_smaller_u16(out: &mut Vec<u8>, x: &[u16]) -> Result<(), String> {
+    if x.is_empty() {
+        out.push(b'0');
+        return Ok(());
+    }
+    let mut plain = Vec::with_capacity(2 * x.len());
+    plain.extend(x.iter().map(|v| *v as u8));
+    plain.extend(x.iter().map(|v| (v >> 8) as u8));
+    let frame = crate::pages::zstd_compress(&plain, ZSTD_TIGHT)?;
+    let mut shuffled = vec![b'z'];
+    shuffled.extend_from_slice(&(plain.len() as u32).to_le_bytes());
+    shuffled.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+    shuffled.extend_from_slice(&frame);
+    let mut numbers = vec![b'p'];
+    pack_array(&mut numbers, x, NUMBERS, None)?;
+    out.extend_from_slice(if numbers.len() < shuffled.len() { &numbers } else { &shuffled });
+    Ok(())
+}
+
+impl<'a> Reader<'a> {
+    /// ``streams.unpack_smaller(r, "u2")`` of a given length.
+    pub fn smaller_u16(&mut self, len: usize) -> Result<Vec<u16>, String> {
+        let x = match self.take(1)?[0] {
+            b'0' => Vec::new(),
+            b'p' => decode_array::<u16>(self.blob()?)?,
+            b'z' => {
+                let size = self.u32()? as usize;
+                // The size is known before anything is allocated.
+                if size != 2 * len {
+                    return Err("Damaged shuffled array".into());
+                }
+                let data = crate::pages::zstd_decompress_exact(self.blob()?, size)?;
+                if data.len() != size {
+                    return Err("Damaged shuffled array".into());
+                }
+                let half = size / 2;
+                (0..half).map(|i| data[i] as u16 | (data[half + i] as u16) << 8).collect()
+            }
+            _ => return Err("Unknown array kind".into()),
+        };
+        if x.len() != len {
+            return Err(format!("Packet array has {} values instead of {len}", x.len()));
+        }
+        Ok(x)
+    }
+
+    /// Bytes read so far.
+    pub fn position(&self) -> usize {
+        self.at
+    }
+}

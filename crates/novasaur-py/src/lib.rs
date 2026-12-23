@@ -22,6 +22,7 @@ mod row_group;
 mod scan_frames;
 mod sorting;
 mod standard_positions;
+mod standard_times;
 mod spin;
 mod support;
 mod transits;
@@ -1785,5 +1786,6 @@ fn _novasaur_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     colours::register(m)?;
     scan_frames::register(m)?;
     standard_positions::register(m)?;
+    standard_times::register(m)?;
     Ok(())
 }

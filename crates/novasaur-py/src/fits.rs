@@ -347,7 +347,7 @@ fn plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: u
     out
 }
 
-dispatch!(fn dispatch_plane_fit = plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: usize) -> [Vec<f64>; 3]);
+dispatch!(pub(crate) fn dispatch_plane_fit = plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: usize) -> [Vec<f64>; 3]);
 
 #[pyfunction]
 fn plane_fit<'py>(
@@ -409,7 +409,7 @@ fn time_step_inner(
     (geom, center, key)
 }
 
-dispatch!(fn dispatch_time_step = time_step_inner(
+dispatch!(pub(crate) fn dispatch_time_step = time_step_inner(
     state: &mut [f64], last: Option<(&[f64], &[i64], &[i64], f64)>, plane: [&[f64]; 3], group: &[i64],
     x: &[f64], tm: &[f64], var: &[f64], good: &[bool], z: f64, ridge: f64) -> (Vec<i64>, Vec<i64>, Vec<i8>));
 

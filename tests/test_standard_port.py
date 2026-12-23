@@ -208,3 +208,61 @@ def test_flipped_position_bytes_never_crash():
             positions.StandardPositions(inputs).unpack(bytes(damaged))
         except ValueError:
             pass
+
+
+# Times ------------------------------------------------------------------------
+
+from reference import standard_times as ref_times  # noqa: E402
+
+from novasaur.gaia.focal_plane import sky_fields  # noqa: E402
+from novasaur.gaia.standard import times as standard_times  # noqa: E402
+
+
+def time_inputs(sizes, seed, lost=0.05):
+    """Times, gates, fields, rows, positions and image errors of made-up transits."""
+    rng = np.random.default_rng(seed)
+    t, ra, dec, m, angle = scan(sizes, seed)
+    t = t.reshape(-1, 10) + rng.integers(-3000, 3000, (len(ra), 10))
+    n = len(ra)
+    gates = rng.choice([0, 0, 0, 4, 7, 8, 9, 10, 11, 12], (n, 10)).astype("i4")
+    gates[:, 0] = 0
+    transit_id = rng.integers(0, 8, n) << 12
+    f, row = sky_fields(transit_id, t)
+    error = rng.uniform(0.02, 0.5, (n, 10)).astype("f4")
+    error[rng.random((n, 10)) < lost] = np.nan
+    error[rng.random((n, 10)) < 0.01] = -0.0
+    error[rng.random((n, 10)) < 0.01] = np.inf
+    return t, gates, f, row, ra, dec, error
+
+
+TIME_CASES = {"one-row": ((1,), 1), "short": ((7,), 2), "passes": ((900, 300), 3), "many-lost": ((400,), 4)}
+
+
+@pytest.mark.parametrize("case", list(TIME_CASES))
+def test_times(case):
+    sizes, seed = TIME_CASES[case]
+    t, *columns = time_inputs(sizes, seed, 0.4 if case == "many-lost" else 0.05)
+    packed = standard_times.pack_standard_times(t, *columns)
+    assert packed == ref_times.pack_standard_times(t, *columns)
+    r = io.BytesIO(packed + b"tail")
+    got = standard_times.unpack_standard_times(r, *columns)
+    assert r.read() == b"tail"
+    want = ref_times.unpack_standard_times(io.BytesIO(packed), *columns)
+    same(got, want)
+    same(got, t)
+
+
+def test_damaged_times_raise():
+    t, *columns = time_inputs((300,), 5)
+    packed = standard_times.pack_standard_times(t, *columns)
+    for cut in (3, len(packed) // 3, len(packed) - 1):
+        with pytest.raises(ValueError):
+            standard_times.unpack_standard_times(io.BytesIO(packed[:cut]), *columns)
+    rng = np.random.default_rng(1)
+    for _ in range(200):
+        damaged = bytearray(packed)
+        damaged[int(rng.integers(len(damaged)))] ^= int(rng.integers(1, 256))
+        try:
+            standard_times.unpack_standard_times(io.BytesIO(bytes(damaged)), *columns)
+        except ValueError:
+            pass

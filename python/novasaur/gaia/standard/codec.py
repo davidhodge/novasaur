@@ -7,17 +7,16 @@ from functools import partial
 import numpy as np
 
 from .. import centroid_error, pixel_clock, scan_angles, windows
-from ..decoder import Decoder, brightness_class, finished, section, valid_rows
+from ..decoder import Decoder, finished, section, valid_rows
 from ..focal_plane import sky_fields
 from ..layout import VALID_ONLY, WITH_COLOUR, EpochFile, join_controls, pack_numbers
 from ..positions import Rows
 from ..sky import source_inputs
 from ..streams import ZSTD_TIGHT, blob, read_blob, zstd
 from ..tasks import run_all
-from ..times import pack_times, unpack_times
 from . import colours, errors
 from .positions import StandardPositions
-from .times import DriftChain
+from .times import pack_standard_times, unpack_standard_times
 
 CATALOGUE = WITH_COLOUR
 
@@ -82,7 +81,7 @@ def encode(file: EpochFile) -> list[bytes]:
     jobs = {("positions", j): partial(pack_positions, *parts[j]) for j in longest_first}
     jobs |= {
         "error_al": lambda: blob(errors.pack_error_al(error_al, m, gates, group, g_mag, colour)),
-        "times": lambda: pack_times(t, gates, f, row, ra, dec, DriftChain(brightness_class(error_al), error_al)),
+        "times": lambda: pack_standard_times(t, gates, f, row, ra, dec, error_al),
         "colours": pack_colours,
         "layout": lambda: blob(zstd(join_controls(file.lengths, file.controls), ZSTD_TIGHT)),
         "angles": lambda: scan_angles.pack_angles(t, ra, dec, m, a[8]),
@@ -135,8 +134,7 @@ class StandardDecoder(Decoder):
             )
 
         def times():
-            chain = DriftChain(brightness_class(a[28]), a[28])
-            a[6] = unpack_times(r, a[32], x["f"], x["row"], x["ra"], x["dec"], chain)
+            a[6] = unpack_standard_times(r, a[32], x["f"], x["row"], x["ra"], x["dec"], a[28])
 
         def split():
             # Every stream after the scan angles has a fixed number of blobs,

@@ -14,8 +14,8 @@ from novasaur import _novasaur_rs as _rs
 
 from ..arithmetic import rank
 from ..focal_plane import SLOT_BITS, gate_delays
-from ..streams import blob, pack_array, read_blob, unpack_array
-from ..times import AF5, CCD_ORDER, Chain, fit_clock, pack_lost, unpack_lost
+from ..streams import blob, read_blob
+from ..times import AF5, CCD_ORDER, fit_clock
 
 # CCD positions along the scan, relative to AF5.
 CCD_POSITION = np.array([-5.5, -4, -3, -2, -1, 0, 1, 2, 3, 4])
@@ -79,53 +79,20 @@ class Rows:
         return clock[slot_of_row] if len(clock) else np.zeros((len(slot_of_row), 2))
 
 
-class DriftChain(Chain):
-    def __init__(self, brightness, error_al):
-        super().__init__(brightness)
-        self.error_al = error_al
+def _inputs(gates, f, row, ra, dec, error_al):
+    x = np.ascontiguousarray
+    return x(gates, "i4"), x(f, "?").view("u1"), x(row, "i4"), x(ra, "f8"), x(dec, "f8"), x(error_al, "f4")
 
-    def _steps(self, rows, planes, d):
-        """Expected residuals and precision class per CCD. ``d`` may fill up in between."""
-        state = np.zeros((len(rows.t5), 5))
-        state[:, 0] = 1 / rows.variance[:, AF5]
-        segment = np.ascontiguousarray(rows.segment, dtype="i8")
-        last = None
-        for plane, c in zip(planes, CCD_ORDER):
-            variance = np.ascontiguousarray(rows.variance[:, c])
-            seen = np.ascontiguousarray(rows.seen[:, c])
-            geometry, expected, zone = _rs.time_step(
-                state, last, tuple(plane * PLANE_STEPS[:, None]), segment, rows.x, rows.dt, variance, seen,
-                float(CCD_POSITION[c]), DRIFT_RIDGE,
-            )
-            yield c, expected, zone
-            last = variance, np.ascontiguousarray(d[:, c]), geometry, float(CCD_POSITION[c])
 
-    def pack(self, frame, d) -> bytes:
-        rows = Rows(frame, self.error_al)
-        planes = rows.fit_planes(d)
-        out = bytearray(pack_array(planes))
-        stream, clock = rows.pack_clock(d)
-        out += stream
-        for c, expected, zone in self._steps(rows, planes, d):
-            error = d[:, c] - expected
-            for k in range(-2, 6):
-                out += pack_array(error[zone == k])
-            k = ~rows.seen[:, c]
-            base = rows.base[k, c] + expected[k]
-            out += pack_lost(base, rows.t5[k], rows.gates[k, c], clock[k], base + error[k])
-        return bytes(out)
+def pack_standard_times(t, gates, f, row, ra, dec, error_al) -> bytes:
+    """``times.pack_times`` with the drift chain, its classes taken from ``error_al``."""
+    return _rs.encode_standard_times(np.ascontiguousarray(t, "i8"), _inputs(gates, f, row, ra, dec, error_al))
 
-    def unpack(self, frame, r) -> np.ndarray:
-        rows = Rows(frame, self.error_al)
-        planes = unpack_array(r, "i8").reshape(len(CCD_ORDER), 3, -1)
-        clock = rows.unpack_clock(r)
-        d = np.zeros((len(rows.t5), 10), "i8")
-        for c, expected, zone in self._steps(rows, planes, d):
-            error = np.empty(len(d), "i8")
-            for k in range(-2, 6):
-                error[zone == k] = unpack_array(r, "i8")
-            k = ~rows.seen[:, c]
-            base = rows.base[k, c] + expected[k]
-            error[k] = unpack_lost(r, base, rows.t5[k], rows.gates[k, c], clock[k]) - base
-            d[:, c] = expected + error
-        return d
+
+def unpack_standard_times(r, gates, f, row, ra, dec, error_al) -> np.ndarray:
+    """Read the times from the binary file ``r`` and advance it past them."""
+    inputs = _inputs(gates, f, row, ra, dec, error_al)
+    with r.getbuffer() as whole, whole[r.tell():] as rest:
+        t, used = _rs.decode_standard_times(rest, inputs)
+    r.seek(used, 1)
+    return t

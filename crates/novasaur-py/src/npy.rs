@@ -276,6 +276,92 @@ pub fn runs(key: &[i64]) -> (Vec<usize>, Vec<usize>) {
     (starts, run)
 }
 
+/// Python's `math.fsum`: the correctly rounded sum (CPython's algorithm).
+pub fn fsum(x: impl Iterator<Item = f64>) -> Result<f64, String> {
+    let mut p: Vec<f64> = Vec::new();
+    let (mut special, mut inf_sum) = (0.0f64, 0.0f64);
+    for item in x {
+        let (mut v, save) = (item, item);
+        let mut i = 0;
+        for j in 0..p.len() {
+            let mut y = p[j];
+            if v.abs() < y.abs() {
+                std::mem::swap(&mut v, &mut y);
+            }
+            let hi = v + y;
+            let lo = y - (hi - v);
+            if lo != 0.0 {
+                p[i] = lo;
+                i += 1;
+            }
+            v = hi;
+        }
+        p.truncate(i);
+        if v != 0.0 {
+            if !v.is_finite() {
+                if save.is_finite() {
+                    return Err("intermediate overflow in fsum".into());
+                }
+                if save.is_infinite() {
+                    inf_sum += save;
+                }
+                special += save;
+                p.clear();
+            } else {
+                p.push(v);
+            }
+        }
+    }
+    if special != 0.0 {
+        if inf_sum.is_nan() {
+            return Err("-inf + inf in fsum".into());
+        }
+        return Ok(special);
+    }
+    let mut hi = 0.0f64;
+    let mut n = p.len();
+    if n > 0 {
+        n -= 1;
+        hi = p[n];
+        let mut lo = 0.0f64;
+        while n > 0 {
+            let x = hi;
+            n -= 1;
+            let y = p[n];
+            hi = x + y;
+            lo = y - (hi - x);
+            if lo != 0.0 {
+                break;
+            }
+        }
+        if n > 0 && ((lo < 0.0 && p[n - 1] < 0.0) || (lo > 0.0 && p[n - 1] > 0.0)) {
+            let y = lo * 2.0;
+            let x = hi + y;
+            if y == x - hi {
+                hi = x;
+            }
+        }
+    }
+    Ok(hi)
+}
+
+/// `np.median` of integers: the middle value or the mean of the two, as a float.
+pub fn median_i64(x: &[i64]) -> f64 {
+    let n = x.len();
+    if n == 0 {
+        return f64::NAN;
+    }
+    let mut buf = x.to_vec();
+    let mid = n / 2;
+    buf.select_nth_unstable(mid);
+    if n % 2 == 1 {
+        0.0 + buf[mid] as f64
+    } else {
+        let lo = *buf[..mid].iter().max().unwrap();
+        (0.0 + (lo as f64 + buf[mid] as f64)) / 2.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
