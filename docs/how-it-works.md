@@ -44,9 +44,9 @@ angles are stored coarse first, then the gaps are filled from their neighbours.
 measurement noise: it comes from ESA's model of how the spacecraft rotated, a
 smooth curve with a control point every 30 seconds. Scan angles alone fix only
 the direction of the spin axis. Turning Gaia about that axis would leave them
-unchanged and only shift the crossing times. So Novasaur fits a local model of the
-spin axis to the angles, and a separate spin phase to the times. It stores the
-parameters of both, and small corrections for whatever they miss.
+unchanged. So Novasaur fits a local model of the spin axis to the angles, and takes
+the spin phase from the positions along the scan. It stores the parameters of
+both, and small corrections for whatever they miss.
 
 These models give much more:
 
