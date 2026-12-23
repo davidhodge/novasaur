@@ -391,3 +391,44 @@ def test_errors(sizes):
     for damaged in (packed[:-1], packed + b"\0", b"\x03" + packed[1:]):
         with pytest.raises(ValueError):
             errors.unpack_error_ac(damaged, inputs)
+
+
+# Centroid errors --------------------------------------------------------------
+
+from reference import centroid_error as ref_centroid  # noqa: E402
+
+from novasaur.gaia import centroid_error  # noqa: E402
+
+
+def centroid_columns(sizes, seed):
+    file, valid, _ = epoch_columns(sizes, 10**6)
+    a, cat = file.columns, file.catalogue
+    rng = np.random.default_rng(seed)
+    n = len(a[2])
+    m = np.isfinite(a[8])
+    error, error_al = a[19].copy(), a[28].copy()
+    error_al[rng.random((n, 10)) < 0.05] = np.nan
+    error[rng.random((n, 10)) < 0.02] = -0.0
+    absent = ~m & (rng.random((n, 10)) < 0.5)
+    error.view("u4")[absent] = rng.integers(0, 2**32, int(absent.sum()), dtype="u4")
+    error[~m & ~absent] = np.nan
+    g_mag = cat[30].copy()
+    g_mag[rng.random(n) < 0.05] = np.nan
+    g_mag[rng.random(n) < 0.05] = rng.choice(np.array([3.0, 25.0, np.inf], "f4"))
+    gates = a[32].copy()
+    gates[rng.random((n, 10)) < 0.2] = rng.integers(0, 20)
+    rate = a[34].copy()
+    rate[rng.random(n) < 0.05] = np.nan
+    return error, (error_al, m, gates, a[2], a[6], valid_rows(a[9], valid), g_mag, rate)
+
+
+@pytest.mark.parametrize("sizes", [(1,), (40,), (3000, 200)], ids=["one-row", "short", "long"])
+def test_centroid_errors(sizes):
+    error, columns = centroid_columns(sizes, len(sizes))
+    packed = centroid_error.pack_centroid_error(error, *columns)
+    assert packed == ref_centroid.pack_centroid_error(error, *columns)
+    same(centroid_error.unpack_centroid_error(packed, *columns), error)
+    same(centroid_error.unpack_centroid_error(packed, *columns), ref_centroid.unpack_centroid_error(packed, *columns))
+    for damaged in (packed[:-1], packed + b"\0", packed[: len(packed) // 2]):
+        with pytest.raises(ValueError):
+            centroid_error.unpack_centroid_error(damaged, *columns)

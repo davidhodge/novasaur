@@ -103,7 +103,7 @@ fn rounding_inner(value: &[f64], ip: &[f64], scale: f64, pred: &mut [f32], sign:
     }
 }
 
-dispatch!(fn rounding_keys = rounding_inner(
+dispatch!(pub(crate) fn rounding_keys = rounding_inner(
     value: &[f64], ip: &[f64], scale: f64, pred: &mut [f32], sign: &mut [i32], key: &mut [u64]));
 
 /// Nearest float32 of each value, the side it was rounded from, and the order
