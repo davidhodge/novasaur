@@ -34,9 +34,13 @@ On ten development files, a second general-purpose pass does little:
 
 ESA lists 60.87 TB of epoch astrometry. If the sample represents each sky cell,
 that is about 14.6 TB with `standard` and 12.6 TB with `max`. This is an
-estimate. Packing the whole table is under way but not finished. By 23 December
-2026 about 38,750 of the 211,290 files had been downloaded and packed, and the
-older packets among them were still being converted to `standard`.
+estimate.
+
+Packing the whole table with `standard` is under way but not finished. By
+16:39 UTC on 23 December 2026, 15,313 files (4.43 TB) had been packed, from all
+twelve cells. All of them restored exactly. Their ratio is 4.17×, and weighted by
+sky cell they point to 14.7 TB, close to that estimate. The archive also held 180 of the 288 sample
+files by then, with packets identical to those of the benchmark.
 
 ## Time and memory
 
