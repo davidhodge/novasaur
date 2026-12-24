@@ -1,5 +1,7 @@
 # How it works
 
+This is an overview. The [packet format](format/README.md) describes every byte.
+
 Gaia spins slowly and scans the sky. As a star crosses the focal plane, up to
 ten detectors record when it passed and where its image fell. One such passage
 is one row of the epoch astrometry table, with 37 columns.
@@ -83,6 +85,7 @@ Novasaur would report an error instead of writing a wrong file.
 
 - **Missing readings.** Some files have detectors without a time. Neither level can
   model those, so Novasaur uses a simpler method that works row group by row group.
+- **Missing source colors.** These files have a method of their own, close to `standard`.
 - **Passages with very few stars.** `max` needs six samples to fit the spin
   axis. Below that it falls back to the interpolation of `standard` for that passage.
 - **Anything unexpected.** If `max` cannot encode a file, Novasaur packs it as

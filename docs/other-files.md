@@ -6,6 +6,10 @@ for byte. That usually saves a little more than recompressing the file with a
 good general tool. [Early tests on other space data](#would-the-gaia-approach-work-on-other-data)
 suggest that a model for each dataset can save much more.
 
+Files with gzip, Brotli or LZ4 pages usually get larger, by 2 to 29% in our tests.
+Novasaur cannot rebuild those pages from their values, so it stores both. It also
+does this for Snappy pages that its own Snappy version cannot reproduce.
+
 ```sh
 novasaur pack table.parquet table.nvs
 novasaur unpack table.nvs table-restored.parquet
