@@ -7,6 +7,7 @@ Files are written under a temporary name and renamed once they are complete and 
 from __future__ import annotations
 
 import ctypes
+import gc
 import hashlib
 import io
 import json
@@ -14,6 +15,8 @@ import os
 import subprocess
 import sys
 import time
+import warnings
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -145,7 +148,8 @@ def pack_bytes(
     """Pack the bytes of a Parquet file. Returns the packet and its receipt.
 
     ``level`` is ``standard`` or ``max`` for Gaia files, and ``fast``, ``balanced`` or
-    ``max`` for the other profiles.
+    ``max`` for the other profiles. A Gaia file that its codecs cannot store is packed with
+    the generic profile and a warning. The receipt names the profile that wrote the packet.
     """
     source = [data if isinstance(data, bytes) else bytes(data)]
     return pack_owned(source, profile, verify, threads, time_col, entity_col, level)
@@ -159,16 +163,34 @@ def pack_owned(
     time_col: str | None = None,
     entity_col: str | None = None,
     level: str | None = None,
+    reread: Callable[[], bytes] | None = None,
 ) -> tuple[bytes, dict]:
     """``pack_bytes`` for the file in the one-item list ``source``.
 
-    A Gaia file is freed once its columns are read, if the caller keeps no other
-    reference and ``verify`` is off.
+    A Gaia file is freed once its columns are read, if ``reread`` can supply it again,
+    the caller keeps no other reference and ``verify`` is off.
     """
     if profile != "auto" and profile not in PROFILES:
         raise ValueError(f"Unknown profile {profile!r}. Choose from: auto, {', '.join(PROFILES)}")
     if profile == "gaia-dr4" or profile == "auto" and gaia_files.open_epoch_file(source[0]) is not None:
-        return _pack_gaia(source, verify, threads, level)
+        from novasaur.gaia.codec import CannotEncode
+
+        kept = source[0] if reread is None else None
+        try:
+            return _pack_gaia(source, verify, threads, level)
+        except CannotEncode as e:
+            reason = str(e)
+        gc.collect()
+        source = [reread() if kept is None else kept]
+        del kept
+        packet, receipt = pack_owned(source, "generic", verify, threads, level="max" if level == "max" else None)
+        # The digest makes the text unique, so that Python shows the warning for every file.
+        warnings.warn(
+            f"The Gaia codec cannot store this file ({reason}). Packed with the generic profile "
+            f"instead: file with SHA-256 {receipt['source_sha256']}",
+            RuntimeWarning, stacklevel=3,
+        )  # fmt: skip
+        return packet, receipt
     options = {} if level is None else {"level": level}
     packet, receipt = _rs.pack_bytes(
         source.pop(), profile, threads, time_col, entity_col, verify, **options
@@ -380,7 +402,9 @@ def pack_file(
     source, destination = Path(source), Path(destination)
     _refuse_existing(destination)
     fresh = fresh_process_verify
-    packet, receipt = pack_owned([source.read_bytes()], profile, not fresh, threads, **options)
+    packet, receipt = pack_owned(
+        [source.read_bytes()], profile, not fresh, threads, reread=source.read_bytes, **options
+    )
     packet = [packet]
     save_packet(packet, receipt, destination, source, fresh, True, threads)
     return receipt

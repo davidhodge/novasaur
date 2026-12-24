@@ -173,12 +173,14 @@ def _lists(x, kind, mask=None):
     return pa.ListArray.from_arrays(offsets, values, pa.list_(element))
 
 
-def epoch_table(sizes=(600,), *, angles=True, holes=0.0, no_colour=0, no_magnitude=()):
+def epoch_table(sizes=(600,), *, angles=True, holes=0.0, no_colour=0, no_magnitude=(), no_clock=()):
     """A table with the layout of the epoch astrometry files and made-up values.
 
     ``sizes`` are the samples of every passage. ``angles=False`` leaves out all scan
     angles. ``holes`` is the share of missing times and gates, ``no_colour`` the number
     of rows without a colour, and ``no_magnitude`` lists the rows with a NaN magnitude.
+    ``no_clock`` lists the rows whose first time is zero, with a NaN pixel fraction. ESA has
+    such a file, and the Gaia codecs cannot store it.
     """
     rng = np.random.default_rng(3)
     t, ra, dec, m, ang = scan(sizes)
@@ -203,6 +205,9 @@ def epoch_table(sizes=(600,), *, angles=True, holes=0.0, no_colour=0, no_magnitu
     detector = np.rint(4.0 + (view - 0.5) * 1.23 - zeta / 0.099).astype("i8") + 8 * view
     high = (t[:, 1] * 0.639999991 - 77239861200000000.0).astype("i8") >> 17
     transit = (high << 17) + (detector << 12) + 899 + rng.integers(0, 2, n)
+    t = t.copy()
+    fraction = rng.integers(0, 4096, (n, 10)).astype("f4") / 4096
+    t[list(no_clock), 0], fraction[list(no_clock), 0] = 0, np.nan
     return pa.table({
         "solution_id": np.full(n, 7), "source_id": np.arange(n) * 4 // n + (1 << 45),
         "transit_id": transit, "ra0": ra, "dec0": dec, "agis_source_excess_noise": row(0, 1),
@@ -220,7 +225,7 @@ def epoch_table(sizes=(600,), *, angles=True, holes=0.0, no_colour=0, no_magnitu
         "g_mag": magnitude, "g_class": pa.array(np.full(n, 2, "i4")),
         "gates": _lists(np.zeros((n, 10), "i4"), pa.int32(), lost), "source_dist_to_last_ci": noise(0, 2000),
         "ac_rate": row(-1, 1),
-        "sub_pixel_coord": _lists(rng.integers(0, 4096, (n, 10)).astype("f4") / 4096, pa.float32()),
+        "sub_pixel_coord": _lists(fraction, pa.float32()),
         "mu": _lists(np.full((n, 10), 900.0, "f4"), pa.float32()),
     })
 
