@@ -119,7 +119,9 @@ def _pack_item(
 ) -> dict[str, Any]:
     """Pack one file in a worker process. Returns its entry in the manifest."""
     packet_relpath = _packet_relpath(relpath)
-    packet, receipt = pack_owned([source.read_bytes()], profile, not fresh, threads, **options)
+    packet, receipt = pack_owned(
+        [source.read_bytes()], profile, not fresh, threads, reread=source.read_bytes, **options
+    )
     # The list hands the packet over, so that it is freed before the verifier starts.
     packet = [packet]
     save_packet(packet, receipt, root / packet_relpath, source, fresh, True, threads)

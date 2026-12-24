@@ -32,6 +32,8 @@ megabytes or less, `standard` is often smaller.
 
 If `max` cannot encode a file, Novasaur warns and writes a `standard` packet
 instead. The receipt then says `standard`. The file is still restored exactly.
+If neither level can store it, Novasaur warns and packs it with the `generic`
+profile, which the receipt names. This is rare: one file in the first 41,093.
 
 ### Memory
 
