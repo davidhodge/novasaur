@@ -6,9 +6,9 @@ authors:
   - family-names: Hodge
     given-names: David
     orcid: https://orcid.org/0009-0002-5766-9795
-version: 0.1.0
+version: 0.1.1
 date-released: 2026-12-24
-doi: 10.5281/zenodo.25590086
+doi: 10.5281/zenodo.25590085
 license: Apache-2.0
 repository-code: https://github.com/davidhodge/novasaur
 keywords:

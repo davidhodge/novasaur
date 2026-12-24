@@ -250,7 +250,7 @@ repeated run.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| w | `u8` | Bit width, 1 to 25 |
+| w | `u8` | Bit width, 0 to 25 |
 | repeat to the end of the tape: x | varint | As in the table above |
 | after an even x: value | (w + 7) // 8 bytes | The repeated index |
 
@@ -272,6 +272,9 @@ def index_page(tape, ix):                   # ix: the `used` indices of this pag
 ```
 
 At the end, `len(ix) <= t < len(ix) + 8`.
+
+Some writers use w = 0 for a dictionary with one entry. Every index is then 0, and neither kind of run has
+bytes after x. Version 0.1.0 of Novasaur could not restore such a file, and later versions can.
 
 A reader does not have to know how parquet-mr divides indices into runs, because the tape records
 the division. For orientation: 8 or more equal values in a row become a repeated run, other values go to
@@ -440,7 +443,7 @@ indices. In version 2 the frame holds only the values, so nothing is skipped. Th
 - `index` is below the number of entries in the number table.
 - `size` of a `D` is not larger than the dictionary of the column.
 - Plain pages do not read past `raw`, and index pages do not read past the values.
-- The width byte of a tape is 1 to 25.
+- The width byte of a tape is 0 to 25.
 - After an index page, `len(ix) <= t < len(ix) + 8`.
 - A catalogue column gives exactly `rows` values in each row group.
 - libzstd reports version 1.5.7 (`ZSTD_versionNumber()` is 10507).

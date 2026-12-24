@@ -97,7 +97,7 @@ def _make_clinical_thrift_0x1c_parquet() -> bytes:
 
 
 def test_version_matches_rust_core():
-    assert __version__ == "0.1.0"
+    assert __version__ == "0.1.1"
 
 
 @pytest.mark.parametrize("compression", ["zstd", "snappy", "NONE"])

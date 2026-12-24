@@ -89,6 +89,7 @@ general methods. [Details and caveats](docs/other-files.md#would-the-gaia-approa
 
 [Gaia guide](docs/gaia.md) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/how-it-works.md) · [Packet format](docs/format/README.md) · [Python API](python/novasaur/api.py) · [Apache 2.0](LICENSE)
 
-To cite version 0.1.0: [doi.org/10.5281/zenodo.25590086](https://doi.org/10.5281/zenodo.25590086).
+To cite Novasaur: [doi.org/10.5281/zenodo.25590085](https://doi.org/10.5281/zenodo.25590085). It covers all
+versions, and Zenodo lists a DOI for each one.
 
 Data: ESA/Gaia/DPAC.

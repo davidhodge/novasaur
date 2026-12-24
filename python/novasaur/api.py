@@ -34,6 +34,10 @@ TELEMETRY_MAGIC = b"NVSR-TLM-v2\x00"
 PROFILES = ("generic", "telemetry", "gaia-dr4")
 
 
+class NotRestored(ValueError):
+    """The check of a new packet found that it does not restore its file."""
+
+
 # Helpers --------------------------------------------------------------------
 
 
@@ -150,6 +154,8 @@ def pack_bytes(
     ``level`` is ``standard`` or ``max`` for Gaia files, and ``fast``, ``balanced`` or
     ``max`` for the other profiles. A Gaia file that its codecs cannot store is packed with
     the generic profile and a warning. The receipt names the profile that wrote the packet.
+    ``verify`` restores the packet and compares. If that fails for a Gaia file, a simpler
+    codec takes over. Without it nothing tells whether the packet restores the file.
     """
     source = [data if isinstance(data, bytes) else bytes(data)]
     return pack_owned(source, profile, verify, threads, time_col, entity_col, level)
@@ -167,30 +173,13 @@ def pack_owned(
 ) -> tuple[bytes, dict]:
     """``pack_bytes`` for the file in the one-item list ``source``.
 
-    A Gaia file is freed once its columns are read, if ``reread`` can supply it again,
-    the caller keeps no other reference and ``verify`` is off.
+    A Gaia file is freed once its columns are read, if ``reread`` can supply it again
+    and the caller keeps no other reference.
     """
     if profile != "auto" and profile not in PROFILES:
         raise ValueError(f"Unknown profile {profile!r}. Choose from: auto, {', '.join(PROFILES)}")
     if profile == "gaia-dr4" or profile == "auto" and gaia_files.open_epoch_file(source[0]) is not None:
-        from novasaur.gaia.codec import CannotEncode
-
-        kept = source[0] if reread is None else None
-        try:
-            return _pack_gaia(source, verify, threads, level)
-        except CannotEncode as e:
-            reason = str(e)
-        gc.collect()
-        source = [reread() if kept is None else kept]
-        del kept
-        packet, receipt = pack_owned(source, "generic", verify, threads, level="max" if level == "max" else None)
-        # The digest makes the text unique, so that Python shows the warning for every file.
-        warnings.warn(
-            f"The Gaia codec cannot store this file ({reason}). Packed with the generic profile "
-            f"instead: file with SHA-256 {receipt['source_sha256']}",
-            RuntimeWarning, stacklevel=3,
-        )  # fmt: skip
-        return packet, receipt
+        return pack_epoch_file(source, verify, threads, level, reread)
     options = {} if level is None else {"level": level}
     packet, receipt = _rs.pack_bytes(
         source.pop(), profile, threads, time_col, entity_col, verify, **options
@@ -212,11 +201,67 @@ def pack_owned(
     }
 
 
-def _pack_gaia(source: list[bytes], verify: bool, threads: int, level: str | None) -> tuple[bytes, dict]:
+def pack_epoch_file(
+    source: list[bytes], verify: bool, threads: int, level: str | None,
+    reread: Callable[[], bytes] | None = None, failed: str | None = None, reason: str = "",
+) -> tuple[bytes, dict]:  # fmt: skip
+    """Pack a Gaia file. If its codec cannot, a simpler one takes over with a warning.
+
+    ``standard`` follows on ``max``, and the generic profile on everything else. ``failed``
+    is the level of an earlier packet that did not restore the file, and ``reason`` its error.
+    """
+    from novasaur.gaia.codec import CannotEncode
+
+    kept = source[0] if reread is None else None
+    while failed in (None, "max"):
+        packet = None
+        try:
+            packet, receipt = _pack_gaia(source, threads, "standard" if failed else level)
+            if verify:
+                original = [reread() if kept is None else kept]
+                receipt["verify_decode_s"] = _check_gaia(packet, original, threads)
+                receipt["byte_exact"] = True
+            if failed:
+                _warn(f"The max level failed ({reason}). Packed as {receipt['level']} instead", receipt)
+            return packet, receipt
+        except (CannotEncode, NotRestored) as e:
+            reason = str(e)
+        failed = "none" if packet is None else receipt["level"]
+        del packet
+        gc.collect()
+        source = [reread() if kept is None else kept]
+    del kept
+    packet, receipt = pack_owned(source, "generic", verify, threads, level="max" if level == "max" else None)
+    _warn(f"The Gaia codec cannot store this file ({reason}). Packed with the generic profile instead", receipt)
+    return packet, receipt
+
+
+def _warn(text: str, receipt: dict) -> None:
+    # The digest makes the text unique, so that Python shows the warning for every file.
+    warnings.warn(f"{text}: file with SHA-256 {receipt['source_sha256']}", RuntimeWarning, stacklevel=5)
+
+
+def _check_gaia(packet: bytes, original: list[bytes], threads: int) -> float:
+    """Restore the packet and compare it with the file in a one-item list. Returns the seconds."""
     from novasaur.gaia import codec
 
     start = time.perf_counter()
-    original = source[0] if verify else None
+    try:
+        restored = codec.decode(packet, threads)
+    except BaseException as e:
+        restored, why = None, codec.reason(e)
+    if restored is None:
+        raise NotRestored(why)
+    seconds = round(time.perf_counter() - start, 4)
+    if restored != original.pop():
+        raise NotRestored("The packet restores another file")
+    return seconds
+
+
+def _pack_gaia(source: list[bytes], threads: int, level: str | None) -> tuple[bytes, dict]:
+    from novasaur.gaia import codec
+
+    start = time.perf_counter()
     size = len(source[0])
     hashes = ("sha256", source[0]), ("md5", source[0])
     if threads == 1:
@@ -230,13 +275,6 @@ def _pack_gaia(source: list[bytes], verify: bool, threads: int, level: str | Non
             packet = codec.encode(source, level, threads)
             sha256, md5 = digests.result()
     encode_s = time.perf_counter() - start
-    decode_s = None
-    if verify:
-        start = time.perf_counter()
-        restored = codec.decode(packet, threads)
-        decode_s = round(time.perf_counter() - start, 4)
-        if restored != original or hashlib.sha256(restored).hexdigest() != sha256:
-            raise RuntimeError("The packet does not restore the original file")
     return packet, {
         "profile": "gaia-dr4",
         # What wrote the packet, which is not always the level that was asked for.
@@ -248,10 +286,10 @@ def _pack_gaia(source: list[bytes], verify: bool, threads: int, level: str | Non
         "source_md5": md5,
         "source_sha256": sha256,
         "packet_sha256": hashlib.sha256(packet).hexdigest(),
-        "byte_exact": bool(verify),
+        "byte_exact": False,
         "threads_used": threads,
         "encode_s": round(encode_s, 4),
-        "verify_decode_s": decode_s,
+        "verify_decode_s": None,
     }
 
 
@@ -310,27 +348,68 @@ def pack(
     raw = _parquet_bytes(source)
     if destination is None:
         return pack_bytes(raw, profile, verify, threads, **options)
-    packet, receipt = pack_bytes(raw, profile, False, threads, **options)
+    packed = [pack_bytes(raw, profile, False, threads, **options)]
     original = Path(source) if isinstance(source, (str, os.PathLike)) else None
-    save_packet([packet], receipt, Path(destination), original, verify, fresh_process_verify, threads)
-    return receipt
+    return save_packet(
+        packed, Path(destination), original, verify, fresh_process_verify, threads, lambda: raw,
+        options.get("level"),
+    )  # fmt: skip
 
 
 def save_packet(
+    packed: list[tuple[bytes, dict]], destination: Path, original: Path | None, verify: bool,
+    fresh_process: bool, threads: int, reread: Callable[[], bytes], level: str | None = None,
+) -> dict:  # fmt: skip
+    """Write the packet of the pair in a one-item list. Returns its receipt.
+
+    With ``verify``, the saved packet has to restore the file. If that of a Gaia file does
+    not, the packet of a simpler codec takes its place.
+    """
+    while True:
+        receipt = packed[0][1]
+        packet = [packed.pop()[0]]  # No other reference, so that ``_save`` can free it.
+        try:
+            _save(packet, receipt, destination, original, verify, fresh_process, threads)
+            return receipt
+        except NotRestored as e:
+            if receipt["profile"] != "gaia-dr4":
+                raise
+            reason = str(e)
+        packed.append(pack_epoch_file([reread()], False, threads, level, reread, receipt["level"], reason))
+
+
+def _save(
     packet: list[bytes], receipt: dict, destination: Path, original: Path | None, verify: bool,
     fresh_process: bool, threads: int,
 ) -> None:  # fmt: skip
-    """Write the packet in a one-item list, and complete its receipt if ``verify`` is set."""
     with _staged(destination) as path:
         path.write_bytes(packet.pop())
         # The verifier reads both files itself, so nothing else needs to stay in memory.
         release_free_memory()
         if verify:
-            result = verify_file(path, receipt["source_sha256"], original, fresh_process, threads)
+            result = _check_saved(path, receipt["source_sha256"], original, fresh_process, threads)
             receipt["verify_decode_s"] = result["decode_s"]
             receipt["byte_exact"] = True
             if fresh_process:
                 receipt["fresh_process_verified"] = True
+
+
+def _check_saved(path: Path, sha256: str, original: Path | None, fresh_process: bool, threads: int) -> dict:
+    """``verify_file`` that raises ``NotRestored`` if the packet is to blame."""
+    from novasaur.gaia.codec import reason
+
+    try:
+        return verify_file(path, sha256, original, fresh_process, threads)
+    except subprocess.CalledProcessError as e:
+        # The last line of a Python traceback names the exception.
+        why = (e.stderr.strip().splitlines() or [""])[-1]
+        if e.returncode < 0 or "MemoryError" in why.split(":")[0] or why.startswith("KeyboardInterrupt"):
+            raise
+    except OSError:
+        raise
+    except BaseException as e:
+        why = reason(e)
+    raise NotRestored(why)
 
 
 def unpack(
@@ -402,12 +481,8 @@ def pack_file(
     source, destination = Path(source), Path(destination)
     _refuse_existing(destination)
     fresh = fresh_process_verify
-    packet, receipt = pack_owned(
-        [source.read_bytes()], profile, not fresh, threads, reread=source.read_bytes, **options
-    )
-    packet = [packet]
-    save_packet(packet, receipt, destination, source, fresh, True, threads)
-    return receipt
+    packed = [pack_owned([source.read_bytes()], profile, not fresh, threads, reread=source.read_bytes, **options)]
+    return save_packet(packed, destination, source, fresh, True, threads, source.read_bytes, options.get("level"))
 
 
 def unpack_file(
