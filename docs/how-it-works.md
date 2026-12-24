@@ -63,7 +63,8 @@ These models give much more:
 Two columns stay expensive because they are mostly noise: the along-scan position
 and the uncertainty of each image. For these, `max` uses small neural networks
 that start from fixed weights and learn from the values already decoded. The
-decoder repeats the same training, so no network is stored in the packet.
+decoder repeats the same training, so no network is stored in the packet. They are
+a refinement: [without them](benchmarks.md#what-the-networks-add) packets grow only slightly.
 
 ## Why every machine gets the same bytes
 
@@ -72,7 +73,8 @@ the last bit. Ordinary maths libraries differ slightly between processors. The
 predictions therefore use their own sine, logarithm and linear algebra, with a
 fixed order of operations. Those of `standard` run in the extension, apart from
 a few exact integer steps, so that no NumPy version can change their last bits.
-The network's arithmetic is fixed in the same way.
+The network's arithmetic is fixed in the same way. The decoder of `max` still takes
+a few sums, a norm and a percentile from NumPy.
 
 If a decoder ever computed something else, the digest would not match and
 Novasaur would report an error instead of writing a wrong file.
