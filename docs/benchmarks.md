@@ -37,10 +37,16 @@ that is about 14.6 TB with `standard` and 12.6 TB with `max`. This is an
 estimate.
 
 Packing the whole table with `standard` is under way but not finished. By
-16:39 UTC on 23 December 2026, 15,313 files (4.43 TB) had been packed, from all
+01:24 UTC on 24 December 2026, 41,092 files (11.84 TB) had been packed, from all
 twelve cells. All of them restored exactly. Their ratio is 4.17×, and weighted by
-sky cell they point to 14.7 TB, close to that estimate. The archive also held 180 of the 288 sample
-files by then, with packets identical to those of the benchmark.
+sky cell they point to 14.6 TB, the same as that estimate. The archive holds all
+288 sample files, with packets identical to those of the benchmark.
+
+One more file could not be packed with either level. In 175 of its rows the first
+detector time is zero instead of missing, and the pixel position there is NaN. The
+format cannot store that combination, so `novasaur pack` stops with an error and
+writes nothing. `--profile generic` packs that file exactly, at 1.3×. At that rate,
+about five files in the table would be affected.
 
 ## Time and memory
 
