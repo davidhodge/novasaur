@@ -5,6 +5,7 @@ import io
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+
 from novasaur.gaia import pages
 from novasaur.gaia.streams import blob
 

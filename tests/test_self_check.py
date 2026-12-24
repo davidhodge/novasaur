@@ -4,11 +4,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import novasaur
 import numpy as np
 import pyarrow as pa
 import pytest
 from epoch_files import SECOND, epoch_file, epoch_table, esa_file
+
+import novasaur
 from novasaur import api
 from novasaur.gaia import codec
 from novasaur.gaia.packet import LEVELS, level_of
