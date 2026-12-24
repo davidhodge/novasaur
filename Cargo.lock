@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "novasaur-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "novasaur-py"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libm",
  "novasaur-core",

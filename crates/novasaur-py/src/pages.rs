@@ -597,10 +597,11 @@ fn dictionary<const W: usize>(raw: &[u8], need: usize, dict_len: usize) -> (Vec<
     (dic, ix)
 }
 
-/// Writes the runs of a dictionary index page through a 64-bit accumulator.
+/// Writes the runs of a dictionary index page through a 64-bit accumulator. parquet-mr uses
+/// width 0 for a dictionary with one value: its runs hold a length and nothing else.
 fn index_page(tape: &[u8], ix: &[u32]) -> Result<Vec<u8>, String> {
     let w = *tape.first().ok_or("Empty index tape")? as usize;
-    if !(1..=25).contains(&w) {
+    if w > 25 {
         return Err(format!("Unsupported bit width {w} in an index page"));
     }
     let mut out = Vec::with_capacity(tape.len() + (ix.len() + 8) * w / 8 + 16);

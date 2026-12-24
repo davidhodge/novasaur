@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "novasaur"
-version = "0.1.0"
+version = "0.1.1"
 description = "Lossless compressor for ESA's Gaia DR4 epoch astrometry Parquet files"
 readme = "README.md"
 license = "Apache-2.0"

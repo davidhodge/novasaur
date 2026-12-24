@@ -82,10 +82,25 @@ def _frame(page, no_split):
     return pages.repack_frames(blob(b"") + b"Z" + blob(page) + blob(b"") + b"E", [], no_split, 1)
 
 
-def esa_file(table, writer="v", **options):
+def _without_width(page, streams):
+    """An index page of zeros as parquet-mr writes it, with 0 bits per index instead of 1."""
+    p = 0
+    for _ in range(streams):
+        p += 4 + int.from_bytes(page[p:p + 4], "little")
+    assert page[p] == 1
+    out, r = bytearray(page[:p] + b"\0"), io.BytesIO(page[p + 1:])
+    while r.tell() < len(page) - p - 1:
+        head = _varint(r)
+        assert not any(r.read(head >> 1 if head & 1 else 1))
+        out += _put_varint(head)
+    return bytes(out)
+
+
+def esa_file(table, writer="v", zero_width=False, **options):
     """Bytes of ``table`` with the page frames and the writer name of ESA's files.
 
     Files that PyArrow writes have other frames, which Novasaur does not reproduce.
+    ``zero_width`` writes the index pages of a dictionary with one value as parquet-mr does.
     """
     buf = io.BytesIO()
     # PyArrow 27 changed its default to version 2.
@@ -102,9 +117,15 @@ def esa_file(table, writer="v", **options):
             first = info[11][1] if 11 in info else info[9][1]
             r = io.BytesIO(data[first:first + info[7][1]])
             begin, dictionary, data_page = len(out), None, None
+            streams, entries = 2 if len(info[3][1][1]) > 1 else 1, 0
             while r.tell() < info[7][1]:
                 page = _read(r, 12)
                 raw = pa.decompress(r.read(page[3][1]), decompressed_size=page[2][1], codec="zstd").to_pybytes()
+                if page[1][1] == 2:
+                    entries = page[7][1][1][1]
+                elif zero_width and entries == 1 and page[5][1][2][1] in (2, 8):
+                    raw = _without_width(raw, streams)
+                    page[2][1] = len(raw)
                 frame = _frame(raw, writer == "n")
                 page[3][1] = len(frame)
                 if page[1][1] == 2:

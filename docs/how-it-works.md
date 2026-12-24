@@ -88,8 +88,10 @@ Novasaur would report an error instead of writing a wrong file.
 - **Missing source colors.** These files have a method of their own, close to `standard`.
 - **Passages with very few stars.** `max` needs six samples to fit the spin
   axis. Below that it falls back to the interpolation of `standard` for that passage.
-- **Anything unexpected.** If `max` cannot encode a file, Novasaur packs it as
-  `standard` with a warning. The receipt then says `standard`.
+- **Anything unexpected.** By default, Novasaur restores every new packet and compares
+  it with the original. If `max` cannot encode a file, or its packet fails this check, Novasaur
+  packs the file as `standard`. If that fails too, it uses the general method for other
+  Parquet files. Each step gives a warning, and the receipt says what was used.
 
 ## What is left
 

@@ -32,8 +32,8 @@ class CannotEncode(Exception):
     """A Gaia epoch file holds something that its codecs have no code for."""
 
 
-def _reason(e: BaseException) -> str:
-    """Text for a failed encoder. Errors that say nothing about the file are raised again."""
+def reason(e: BaseException) -> str:
+    """Text for a failed codec. Errors that say nothing about the file are raised again."""
     # A Rust panic arrives as a BaseException of its own type.
     if isinstance(e, MemoryError) or not isinstance(e, Exception) and type(e).__name__ != "PanicException":
         raise e
@@ -65,13 +65,13 @@ def _pack_max(source: list[bytes]) -> bytes:
     try:
         return _pack(source, "max")
     except BaseException as e:
-        reason = _reason(e)
+        why = reason(e)
     # The exception and its traceback refer to each other and to every array of the attempt.
     gc.collect()
     packet = _pack(kept, "standard")
     # The digest makes the text unique, so that Python shows the warning for every file.
     digest = packets.source_digest(packet).hex()
-    message = f"The max level failed ({reason}). Packed as standard instead: file with SHA-256 {digest}"
+    message = f"The max level failed ({why}). Packed as standard instead: file with SHA-256 {digest}"
     warnings.warn(message, RuntimeWarning, stacklevel=3)
     return packet
 
@@ -99,9 +99,9 @@ def encode(data: bytes | list[bytes], level: str | None = None, threads: int = 0
                 return _pack(source, "missing-colour")
             return _pack_max(source) if level == "max" else _pack(source, level)
     except BaseException as e:
-        reason = _reason(e)
+        why = reason(e)
     # Raised here, so that it does not keep the arrays of the attempt in memory.
-    raise CannotEncode(reason)
+    raise CannotEncode(why)
 
 
 def decode(packet: bytes, threads: int = 0) -> bytes:

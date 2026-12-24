@@ -69,7 +69,7 @@ the rules for x86-64, in both cases at once. Only the digest at the end shows wh
 reader that hands out data while it decodes must be able to start again.
 
 *Writer.* A writer should avoid both cases, because a reader has to guess. It can write such a file as a
-generic packet (Chapter 12). Novasaur 0.1.0 does not look for these cases.
+generic packet (Chapter 12). Novasaur does not look for these cases.
 
 ### 11.2.2 Base of the transit number
 

@@ -1,6 +1,6 @@
 # Packet format
 
-This is the format of the packets that Novasaur 0.1.0 writes. It describes what a
+This is the format of the packets that Novasaur writes. It has not changed since version 0.1.0. The text describes what a
 reader must do. How a writer chooses its parameters is left open: any packet
 that this reader restores to a file with the stored digest is valid.
 
@@ -84,5 +84,5 @@ Some limits of this test:
 - Some rare branches occur in no test packet. Examples are a missing magnitude in Standard, and mode 1 of
   telemetry packets. The authors compared those branches with the software where they could.
 
-If this text and Novasaur 0.1.0 disagree about a packet that Novasaur restores, the text is wrong. Please
+If this text and Novasaur disagree about a packet that Novasaur restores, the text is wrong. Please
 [open an issue](https://github.com/davidhodge/novasaur/issues).
