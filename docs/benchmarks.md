@@ -46,7 +46,7 @@ One more file fell back to general-purpose compression, and it also restored
 exactly. In 175 of its rows the first detector time is zero instead of missing, and
 the pixel position there is NaN. Neither level can store that combination, so
 `novasaur pack` warns and uses the `generic` profile, which reaches 1.3× on that
-file. At that rate, about five files in the table would be affected.
+file.
 
 ## Time and memory
 

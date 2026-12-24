@@ -52,7 +52,9 @@ because results from a query can have a different layout.
   [come back without restoring the measurements](docs/gaia.md#read-catalogue-columns).
 - **Pack a whole folder.** `novasaur pack-dir parquet packed` runs files in
   parallel and writes a manifest with sizes and digests.
-- **Use any machine.** Intel and Apple computers write identical packets.
+- **Move between machines.** Packets were identical on every system we tested: Apple
+  silicon Macs, and Linux on Intel, AMD and AWS Graviton processors.
+  [What was tested where](docs/benchmarks.md#where-it-has-been-tested)
 
 ## Beyond Gaia: early results
 

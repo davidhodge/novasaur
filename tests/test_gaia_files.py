@@ -150,6 +150,8 @@ def test_packing_a_file_that_no_gaia_codec_can_store(tmp_path, fresh):
 
 
 def test_one_such_file_does_not_stop_a_directory(tmp_path):
+    # Linux forks the workers, so they inherit the filter. The warning is expected here.
+    warnings.simplefilter("default", RuntimeWarning)
     source = tmp_path / "in"
     source.mkdir()
     files = {"a.parquet": epoch_file(), "b.parquet": epoch_file(no_clock=(5,)), "c.parquet": epoch_file((60,))}
