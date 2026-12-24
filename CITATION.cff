@@ -5,6 +5,7 @@ type: software
 authors:
   - family-names: Hodge
     given-names: David
+    orcid: https://orcid.org/0009-0002-5766-9795
 version: 0.1.0
 license: Apache-2.0
 repository-code: https://github.com/davidhodge/novasaur
