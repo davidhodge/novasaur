@@ -1,6 +1,7 @@
 # How it works
 
-This is an overview. The [packet format](format/README.md) describes every byte.
+These are the main ideas. The [format overview](format/00-overview.md) goes through a packet step by step, and the
+[packet format](format/README.md) describes every byte.
 
 Gaia spins slowly and scans the sky. As a star crosses the focal plane, up to
 ten detectors record when it passed and where its image fell. One such passage

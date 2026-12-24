@@ -1,6 +1,9 @@
 # Packet format
 
-This is the format of the packets that Novasaur writes. It has not changed since version 0.1.0. The text describes what a
+**Start with the [overview](00-overview.md).** It explains in about ten pages what a packet holds and how a reader restores the file. The twelve
+chapters below are the reference for people who write a reader. They are long because they define every calculation to the last bit.
+
+This is the format of the packets that Novasaur writes. It has not changed since version 0.1.0. The chapters describe what a
 reader must do. How a writer chooses its parameters is left open: any packet
 that this reader restores to a file with the stored digest is valid.
 
