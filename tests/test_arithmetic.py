@@ -242,3 +242,30 @@ def test_bad_shapes_are_rejected():
         rs.plane_fit(zero, ones, ones, ones[:3], zero, 1)
     with pytest.raises(ValueError):
         rs.split_groups(np.zeros(3, "i4"), np.full(3, 9, "i1"), 4)
+
+
+# Sums and quantiles that used to come from NumPy ----------------------------
+
+
+def test_sums_match_numpy():
+    rng = np.random.default_rng(7)
+    for n in SIZES:
+        x = rng.normal(size=n) * 10.0 ** rng.uniform(-8, 8, n)
+        group = rng.integers(0, max(1, n // 9), n)
+        same(am.group_sum(group, x), np.bincount(group, x))
+        same(am.group_sum(group, x, n + 3), np.bincount(group, x, n + 3))
+        starts = np.r_[0, 1 + np.flatnonzero(rng.random(n - 1) < 0.02)]
+        same(am.segment_sum(x, starts), np.add.reduceat(x, starts))
+        rows = rng.normal(size=(n, 7)) * 10.0 ** rng.uniform(-8, 8, (n, 7))
+        for k in (1, 3, 6, 7):
+            same(am.row_sum(rows[:, :k]), np.ascontiguousarray(rows[:, :k]).sum(1))
+        same(am.cross(rows[:, :3], rows[:, 3:6]), np.cross(rows[:, :3], rows[:, 3:6]))
+        same(am.cross(rows[0, :3], rows[:, 3:6]), np.cross(rows[0, :3], rows[:, 3:6]))
+
+
+def test_quantiles_match_numpy():
+    rng = np.random.default_rng(8)
+    for n in [1, 2, 3, 7, 11, 21, 41, 100, 101, *SIZES]:
+        x = rng.normal(size=n).astype("f4")
+        ours = am.quantiles_f32(x, (0.1, 0.25, 0.45, 0.7)).astype("f4")
+        same(ours, np.percentile(x, [10.0, 25.0, 45.0, 70.0]).astype("f4"))

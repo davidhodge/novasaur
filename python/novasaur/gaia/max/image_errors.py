@@ -20,7 +20,7 @@ import numpy as np
 from novasaur import _novasaur_rs as _rs
 
 from .. import pages
-from ..arithmetic import exp2, least_squares, log2, pow10, predict, sincos
+from ..arithmetic import exp2, group_sum, least_squares, log2, pow10, predict, sincos
 from ..files import MEASUREMENTS
 from ..focal_plane import PIXEL_TIME, UNFITTED
 from ..pages import dictionary_indices
@@ -276,7 +276,7 @@ class Scene:
         for c in range(10):
             ok = np.abs(self.x[:, c]) > 0
             n = np.bincount(fr[ok], minlength=16)
-            mean = np.bincount(fr[ok], self.fine[ok, c], 16) / np.maximum(n, 1)
+            mean = group_sum(fr[ok], self.fine[ok, c], 16) / np.maximum(n, 1)
             self.fine[:, c] = np.where(ok, np.clip(self.fine[:, c] - mean[fr], -2, 2), 0.0)
 
 
@@ -453,7 +453,7 @@ def _flips(sc, r, ok):
     """Parity per passage that puts the larger residuals on odd counts. Encoder only."""
     k = sc.v[ok] + 1
     s = np.where(sc.pair[ok] == 1, 1.0, -1.0) * np.clip(r[ok], -8, 8)
-    return (np.bincount(k, s, sc.nv) < 0).astype("i8")
+    return (group_sum(k, s, sc.nv) < 0).astype("i8")
 
 
 def _contexts(st, c, j):

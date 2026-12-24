@@ -25,7 +25,7 @@ import numpy as np
 
 from novasaur import _novasaur_rs as _rs
 
-from ..arithmetic import DEG2RAD, RAD2DEG, atan2, dot3, log2, sincos
+from ..arithmetic import DEG2RAD, RAD2DEG, atan2, cross, dot3, log2, sincos
 from ..scan_angles import pack_angles, unpack_angles
 from ..sky import tangent_axes
 from ..streams import (
@@ -78,7 +78,7 @@ class Obs:
         self.t = tm[self.order]
         self.cut = np.r_[0, np.flatnonzero(np.diff(self.t) > GAP) + 1, len(self.t)]
         self.p, self.q = tangent_axes(ra, dec)
-        self.s = np.cross(self.p, self.q)
+        self.s = cross(self.p, self.q)
 
 
 class Spline:
@@ -92,7 +92,7 @@ class Spline:
         self.z0q = z0q
         z0 = _unit(z0q.astype("f8"))
         e1 = _unit(first - z0 * dot3(first, z0)[:, None])
-        self.frame = z0, e1, np.cross(z0, e1)
+        self.frame = z0, e1, cross(z0, e1)
         n = np.arange(self.off[-1]) - np.repeat(self.off[:-1], self.n)
         sn, cs = sincos(n * HALF)
         self.wr, self.wi = cs, -sn
@@ -125,7 +125,7 @@ class Spline:
 
 
 def _angle(z, s, p, q):
-    a = np.cross(z, s)
+    a = cross(z, s)
     return atan2(dot3(a, p), dot3(a, q))
 
 
@@ -155,11 +155,11 @@ def _fit(t, s, p, q, ang, phase0, cap=250, passes=7, wide=1.0):
     t, s0, th = t[ix], s[0], ang[ix] * DEG2RAD
     sa, ca = sincos(th)
     W = p[ix] * sa[:, None] + q[ix] * ca[:, None]
-    zq = np.rint(_unit(np.cross(s[ix], W).sum(0)[None])[0] * 2.0**30).astype("i8")
+    zq = np.rint(_unit(cross(s[ix], W).sum(0)[None])[0] * 2.0**30).astype("i8")
     z0 = _unit(zq[None].astype("f8"))[0]
     e1 = s0 - z0 * dot3(s0[None], z0[None])[0]
     e1 = _unit(e1[None])[0]
-    e2 = np.cross(z0, e1)
+    e2 = cross(z0, e1)
     A0, gr, gi = dot3(W, z0[None]), dot3(W, e1[None]), -dot3(W, e2[None])
     ph, nk = float(phase0), -1
     for it in range(passes):
@@ -420,7 +420,7 @@ class Head:
     def __init__(self, sp, bad, ra, dec):
         self.sp, self.bad, self.start, self.stop = sp, bad, sp.t_lo, sp.t_hi
         self.p, self.q = tangent_axes(ra, dec)
-        self.s = np.cross(self.p, self.q)
+        self.s = cross(self.p, self.q)
 
 
 def unpack_head(r, ra, dec):
@@ -428,7 +428,7 @@ def unpack_head(r, ra, dec):
     start = np.cumsum(unpack_array(r, "i8"))
     stop = start + unpack_array(r, "i8")
     p, q = tangent_axes(ra, dec)
-    first = np.cross(p, q)[unpack_array(r, "i4")]
+    first = cross(p, q)[unpack_array(r, "i4")]
     phase = unpack_array(r, "i8") + _phase_guess(start)
     zq = unpack_array(r, "i8").reshape(-1, 3)
     bad = np.unpackbits(np.frombuffer(r.read((nv + 7) // 8), "u1"), count=nv).astype(bool)

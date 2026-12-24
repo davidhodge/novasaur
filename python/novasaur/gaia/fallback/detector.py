@@ -9,7 +9,7 @@ import numpy as np
 
 from novasaur import _novasaur_rs as _rs
 
-from ..arithmetic import argsort, least_squares
+from ..arithmetic import argsort, least_squares, row_sum
 from ..focal_plane import GRID_CHANGES, GROUPS, PIXEL_TIME
 from ..streams import (
     pack_array,
@@ -48,7 +48,7 @@ def pack_windows(window, t, f, row, zeta, rate, m) -> bytes:
         if k.sum() > 10:
             x = np.column_stack([np.ones(k.sum()), z[k], rate[k]])
             betas[g] = least_squares(x, w[k, 1])
-            first[k] -= np.rint((x * betas[g]).sum(1)).astype("i4")
+            first[k] -= np.rint(row_sum(x * betas[g])).astype("i4")
 
     drift = np.diff(t, axis=1).astype("f8") * 1e-9 * rate[:, None]
     step = np.diff(w, axis=1)
@@ -76,7 +76,7 @@ def unpack_windows(r, t, f, row, zeta, rate, m) -> np.ndarray:
     error = np.column_stack([unpack_array(r, "i4") for _ in range(9)])
     expected = np.zeros(n, "i4")
     x = np.column_stack([np.ones(n), z, rate])
-    expected[valid] = np.rint((x[valid] * betas[group[valid]]).sum(1)).astype("i4")
+    expected[valid] = np.rint(row_sum(x[valid] * betas[group[valid]])).astype("i4")
     w = np.empty((n, 10), "i4")
     w[:, 1] = first + expected
     drift = np.diff(t, axis=1).astype("f8") * 1e-9 * rate[:, None]

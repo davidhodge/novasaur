@@ -594,6 +594,45 @@ pub fn predict_rows_inner(rows: &[f64], beta: &[f64], out: &mut [f64]) {
 
 dispatch!(fn predict_rows = predict_rows_inner(rows: &[f64], beta: &[f64], out: &mut [f64]));
 
+/// Sum of the values of each group, added in row order from zero.
+#[pyfunction]
+fn group_sum<'py>(
+    py: Python<'py>,
+    group: PyReadonlyArray1<'py, i64>,
+    values: PyReadonlyArray1<'py, f64>,
+    count: usize,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let (group, values) = (group.as_slice()?, values.as_slice()?);
+    if group.len() != values.len() || group.iter().any(|&g| g < 0) {
+        return Err(bad("group_sum: one group from zero on per value expected"));
+    }
+    let size = group.iter().max().map_or(0, |&g| g as usize + 1).max(count);
+    let mut out = vec![0.0f64; size];
+    for (&g, &v) in group.iter().zip(values) {
+        out[g as usize] += v;
+    }
+    Ok(Array1::from_vec(out).into_pyarray(py))
+}
+
+/// Sum of the values from each start to the next, in the order of `npy::reduceat_segment`.
+#[pyfunction]
+fn segment_sum<'py>(
+    py: Python<'py>,
+    values: PyReadonlyArray1<'py, f64>,
+    starts: PyReadonlyArray1<'py, i64>,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let (values, starts) = (values.as_slice()?, starts.as_slice()?);
+    let ends = starts.iter().skip(1).copied().chain([values.len() as i64]);
+    let mut out = Vec::with_capacity(starts.len());
+    for (&start, end) in starts.iter().zip(ends) {
+        if start < 0 || start >= end || end > values.len() as i64 {
+            return Err(bad("segment_sum: increasing starts expected"));
+        }
+        out.push(crate::npy::reduceat_segment(start as usize, end as usize, &|i| values[i]));
+    }
+    Ok(Array1::from_vec(out).into_pyarray(py))
+}
+
 /// Sum of the columns of `x` times `beta`, added from the first column on.
 #[pyfunction]
 fn predict_linear<'py>(
@@ -847,6 +886,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(plane_fit, m)?)?;
     m.add_function(wrap_pyfunction!(time_step, m)?)?;
     m.add_function(wrap_pyfunction!(predict_linear, m)?)?;
+    m.add_function(wrap_pyfunction!(group_sum, m)?)?;
+    m.add_function(wrap_pyfunction!(segment_sum, m)?)?;
     m.add_function(wrap_pyfunction!(crossed_fit, m)?)?;
     m.add_function(wrap_pyfunction!(weighted_sum, m)?)?;
     Ok(())

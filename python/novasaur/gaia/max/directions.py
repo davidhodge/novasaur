@@ -20,7 +20,7 @@ import numpy as np
 from novasaur import _novasaur_rs as _rs
 
 from .. import sky
-from ..arithmetic import DEG2RAD, log2, runs, sincos, solve
+from ..arithmetic import DEG2RAD, group_sum, log2, runs, sincos, solve
 from ..decoder import valid_rows
 from ..motion import AU_S, SCAN_RATE, YEAR_S, SourceRows, full_forecast, transit_motion
 from ..positions import anchors
@@ -74,7 +74,7 @@ def find_steps(ref, i, c, al, ac, th):
         trial = _coder(ref, np.tile(np.array([[a, b]], "i1"), (n, 1)))
         hit = trial.exists(s[k], th[k], al[k], ac[k], get_threads())
         cnt = np.bincount(s[k], minlength=n)
-        f = np.bincount(s[k], hit, n) / np.maximum(cnt, 1)
+        f = group_sum(s[k], hit, n) / np.maximum(cnt, 1)
         up = (f > best) & (cnt > 0)
         best[up] = f[up]
         steps[up] = a, b
@@ -115,18 +115,18 @@ def factors(a, ra, dec):
     m = len(first)
     cnt = np.bincount(k, minlength=m).astype("f8")
     z = (tm - tm[first][k]) * 1e-9
-    z = z - (np.bincount(k, z, m) / cnt)[k]
+    z = z - (group_sum(k, z, m) / cnt)[k]
     # Quadratic in time for each component, constant for small passages.
     z = np.where(cnt[k] > 30, z / 100.0, 0.0)
     P = np.stack([np.ones(len(z)), z, z * z], axis=1)
-    G = np.stack([np.bincount(k, P[:, i] * P[:, j], m) for i in range(3) for j in range(3)], axis=1).reshape(
+    G = np.stack([group_sum(k, P[:, i] * P[:, j], m) for i in range(3) for j in range(3)], axis=1).reshape(
         m, 3, 3
     )
     G = G + 1e-9 * np.eye(3)
     pos = [x[0] * b[:, 0, d] + x[1] * b[:, 1, d] + x[2] * b[:, 2, d] for d in range(3)]
     fit = []
     for y in pos:
-        q = solve(G, np.stack([np.bincount(k, P[:, j] * y, m) for j in range(3)], axis=1))[k]
+        q = solve(G, np.stack([group_sum(k, P[:, j] * y, m) for j in range(3)], axis=1))[k]
         fit.append(q[:, 0] + q[:, 1] * P[:, 1] + q[:, 2] * P[:, 2])
     for j in (0, 1):
         f = fit[0] * b[:, j + 1, 0] + fit[1] * b[:, j + 1, 1] + fit[2] * b[:, j + 1, 2]
@@ -197,7 +197,7 @@ def fit_source(mo, i, c, al, ac, coef):
         y = (ac - mo.across(i, c, al)) * MAS
         y = np.where(np.abs(y) < 1e7, y, 0.0)
         g = -t * mo.base[i, c]
-        size = np.sqrt(np.bincount(k, g * g, n) / np.maximum(many, 1)) + 1e-9
+        size = np.sqrt(group_sum(k, g * g, n) / np.maximum(many, 1)) + 1e-9
         X = [cs, sn, cs * t, sn * t, np.nan_to_num(mo.fac[i]), g / size[k]]
         free = (
             np.ones(n)
@@ -211,9 +211,9 @@ def fit_source(mo, i, c, al, ac, coef):
             for p in range(6):
                 z = w * X[p]
                 for q in range(p + 1):
-                    G[:, p, q] = G[:, q, p] = np.bincount(k, z * X[q], n)
+                    G[:, p, q] = G[:, q, p] = group_sum(k, z * X[q], n)
             G = G + np.diag([0.02, 0.02, 1e-4, 1e-4, 1e-4, 1e-3])
-            new = solve(G, np.stack([np.bincount(k, w * X[p] * y, n) for p in range(6)], axis=1))
+            new = solve(G, np.stack([group_sum(k, w * X[p] * y, n) for p in range(6)], axis=1))
             e = y - sum(new[k, p] * X[p] for p in range(6))
             w = 1.0 / (1.0 + (e / 3.0) ** 2)
         unit = np.zeros((n, 6))

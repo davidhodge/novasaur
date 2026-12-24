@@ -12,7 +12,7 @@ import numpy as np
 
 from novasaur import _novasaur_rs as _rs
 
-from ..arithmetic import rank
+from ..arithmetic import group_sum, rank
 from ..focal_plane import SLOT_BITS, gate_delays
 from ..streams import blob, read_blob
 from ..times import AF5, CCD_ORDER, fit_clock
@@ -33,7 +33,7 @@ class Rows:
         count = np.bincount(self.segment)
 
         def centred(z):
-            return z - (np.bincount(self.segment, z) / count)[self.segment]
+            return z - (group_sum(self.segment, z) / count)[self.segment]
 
         self.x = centred(frame.across[o])
         self.dt = centred((self.t5 - (self.t5 >> SLOT_BITS << SLOT_BITS)) * 1.0e-9)

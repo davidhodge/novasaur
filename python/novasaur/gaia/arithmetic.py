@@ -69,6 +69,46 @@ def mean(x) -> float:
     return float(math.fsum(np.asarray(x, dtype=np.float64).tolist()) / len(x))
 
 
+def row_sum(x):
+    """Sum of the columns of each row, added from left to right."""
+    total = x[:, 0]
+    for k in range(1, x.shape[1]):
+        total = total + x[:, k]
+    return total
+
+
+def group_sum(group, values, count=0):
+    """Sum of ``values`` per group, added in row order. At least ``count`` groups."""
+    return _rs.group_sum(np.ascontiguousarray(group, "i8"), _f64(values), count)
+
+
+def segment_sum(x, starts):
+    """``np.add.reduceat(x, starts)`` of one column, in the order of additions of NumPy 2."""
+    return _rs.segment_sum(_f64(x), np.ascontiguousarray(starts, "i8"))
+
+
+def cross(a, b):
+    """Vector product along the last axis."""
+    a, b = np.broadcast_arrays(a, b)
+    return np.stack(
+        [a[..., i] * b[..., j] - a[..., j] * b[..., i] for i, j in ((1, 2), (2, 0), (0, 1))], axis=-1
+    )
+
+
+def quantiles_f32(x, shares):
+    """Quantiles of a float32 array, interpolated linearly between its sorted values."""
+    x = np.sort(x)
+    out = []
+    for share in shares:
+        at = (len(x) - 1) * share
+        low = math.floor(at)
+        t = at - low
+        a, b = x[low], x[min(low + 1, len(x) - 1)]
+        step = float(b - a)
+        out.append(float(b) - step * (1 - t) if t >= 0.5 else float(a) + step * t)
+    return np.array(out, "f8")
+
+
 def dot3(a, b):
     """Row-wise scalar product of two arrays of 3-vectors."""
     return a[:, 0] * b[:, 0] + a[:, 1] * b[:, 1] + a[:, 2] * b[:, 2]
