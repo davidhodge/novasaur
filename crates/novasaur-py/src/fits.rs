@@ -13,17 +13,17 @@ use numpy::{
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-enum Design<'a> {
+pub(crate) enum Design<'a> {
     Constant,
     Slope(&'a [f64]),
     Rows(usize, &'a [f64]),
 }
 
-struct Block<'a> {
-    group: &'a [i64],
-    n_groups: usize,
-    design: Design<'a>,
-    ridge: &'a [f64],
+pub(crate) struct Block<'a> {
+    pub(crate) group: &'a [i64],
+    pub(crate) n_groups: usize,
+    pub(crate) design: Design<'a>,
+    pub(crate) ridge: &'a [f64],
 }
 
 impl Block<'_> {
@@ -188,7 +188,7 @@ fn robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -
     pars
 }
 
-dispatch!(fn dispatch_robust_fit = robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -> Vec<Vec<f64>>);
+dispatch!(pub(crate) fn dispatch_robust_fit = robust_fit_inner(blocks: &[Block], y: &[f64], damp: &[f64], floors: &[f64]) -> Vec<Vec<f64>>);
 
 #[inline(always)]
 fn add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]) {
@@ -202,7 +202,7 @@ fn add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]) {
     }
 }
 
-dispatch!(fn add_blocks = add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]));
+dispatch!(pub(crate) fn add_blocks = add_blocks_inner(blocks: &[Block], pars: &[&[f64]], pred: &mut [f64]));
 
 type PyBlock<'py> =
     (PyReadonlyArray1<'py, i64>, usize, Option<PyReadonlyArrayDyn<'py, f64>>, PyReadonlyArray1<'py, f64>);
@@ -347,7 +347,7 @@ fn plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: u
     out
 }
 
-dispatch!(fn dispatch_plane_fit = plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: usize) -> [Vec<f64>; 3]);
+dispatch!(pub(crate) fn dispatch_plane_fit = plane_inner(y: &[i64], x: &[f64], tm: &[f64], s2: &[f64], group: &[i64], m: usize) -> [Vec<f64>; 3]);
 
 #[pyfunction]
 fn plane_fit<'py>(
@@ -409,7 +409,7 @@ fn time_step_inner(
     (geom, center, key)
 }
 
-dispatch!(fn dispatch_time_step = time_step_inner(
+dispatch!(pub(crate) fn dispatch_time_step = time_step_inner(
     state: &mut [f64], last: Option<(&[f64], &[i64], &[i64], f64)>, plane: [&[f64]; 3], group: &[i64],
     x: &[f64], tm: &[f64], var: &[f64], good: &[bool], z: f64, ridge: f64) -> (Vec<i64>, Vec<i64>, Vec<i8>));
 
@@ -454,6 +454,28 @@ fn time_step<'py>(
         Array1::from_vec(center).into_pyarray(py),
         Array1::from_vec(key).into_pyarray(py),
     ))
+}
+
+/// `arithmetic.least_squares`: ``_rs.fit_linear`` on rows of ``m`` columns, without weights.
+pub(crate) fn least_squares(rows: &[f64], m: usize, y: &[f64], ridge: f64) -> Result<Vec<f64>, String> {
+    if !(1..=512).contains(&m) || rows.len() != m * y.len() {
+        return Err("fit_linear: invalid design, weights or ridge".into());
+    }
+    let mut gram = vec![0.0; m * m];
+    let mut rhs = vec![0.0; m];
+    let mut sol = vec![0.0; m];
+    normal_equations(rows, m, y, None, &mut gram, &mut rhs);
+    for j in 0..m {
+        for k in 0..j {
+            gram[j * m + k] = gram[k * m + j];
+        }
+        gram[j * m + j] += ridge;
+    }
+    det_solve_small(&mut gram, &mut rhs, m, &mut sol);
+    if sol.iter().any(|v| !v.is_finite()) {
+        return Err("fit_linear: non-finite fit".into());
+    }
+    Ok(sol)
 }
 
 /// Upper triangle of X'WX and X'Wy, summed in row order.
@@ -556,7 +578,7 @@ fn weighted(x: f64, w: Option<&[f64]>, i: usize) -> f64 {
     x * w.map_or(1.0, |w| w[i])
 }
 
-dispatch!(pub fn normal_equations = normal_equations_inner(
+dispatch!(pub(crate) fn normal_equations = normal_equations_inner(
     rows: &[f64], m: usize, y: &[f64], w: Option<&[f64]>, gram: &mut [f64], rhs: &mut [f64]));
 
 #[inline(always)]

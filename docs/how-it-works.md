@@ -69,9 +69,10 @@ decoder repeats the same training, so no network is stored in the packet.
 
 A prediction only works if the decoder computes exactly what the encoder did, to
 the last bit. Ordinary maths libraries differ slightly between processors. The
-`max` predictions therefore use their own sine, logarithm and linear algebra,
-with a fixed order of operations. The network's arithmetic is fixed in the same
-way.
+predictions therefore use their own sine, logarithm and linear algebra, with a
+fixed order of operations. Those of `standard` run in the extension, apart from
+a few exact integer steps, so that no NumPy version can change their last bits.
+The network's arithmetic is fixed in the same way.
 
 If a decoder ever computed something else, the digest would not match and
 Novasaur would report an error instead of writing a wrong file.

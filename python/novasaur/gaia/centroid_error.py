@@ -148,11 +148,23 @@ class _Rounded:
         return near, count * 24 + near // 8, noise, count * 16 + g_mag - 7
 
 
+def _native(error_al, m, gates, transit_id, t, zeta, g_mag, rate):
+    x = np.ascontiguousarray
+    return (
+        x(error_al, "f4"), x(m, "u1"), x(gates, "i4"), x(transit_id, "i8"), x(t, "i8"), x(zeta, "f4"),
+        x(g_mag, "f4"), x(rate, "f4"),
+    )
+
+
 def pack_centroid_error(error, error_al, m, gates, transit_id, t, zeta, g_mag, rate, grid=None) -> bytes:
     """Column ``centroid_pos_error_al``. ``grid`` holds the exact pixel units of the input.
 
-    With a grid the residuals go through the adaptive coder.
+    With a grid the residuals go through the adaptive coder. Without one, as in the
+    default level, the extension codes the column.
     """
+    if grid is None:
+        inputs = _native(error_al, m, gates, transit_id, t, zeta, g_mag, rate)
+        return _rs.encode_centroid_error(np.ascontiguousarray(error, "f4"), inputs)
     ambiguous = None
     if grid is not None:
         error_al, ambiguous = grid.refine(error_al)
@@ -185,6 +197,9 @@ def pack_centroid_error(error, error_al, m, gates, transit_id, t, zeta, g_mag, r
 
 
 def unpack_centroid_error(data, error_al, m, gates, transit_id, t, zeta, g_mag, rate, grid=None) -> np.ndarray:
+    if grid is None:
+        inputs = _native(error_al, m, gates, transit_id, t, zeta, g_mag, rate)
+        return _rs.decode_centroid_error(bytes(data), inputs).view("f4")
     ambiguous = None
     if grid is not None:
         error_al, ambiguous = grid.refine(error_al)
