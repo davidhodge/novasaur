@@ -42,6 +42,22 @@ for each column, picked after trying all of them.
 | `standard` | 714.1 MB | 4.13× | The file |
 | `max` | 618.3 MB | 4.77× | The file |
 
+### What the rotation models add
+
+`max` works out how Gaia was turning from the scan angles in the file: first the
+direction of the spin axis, then the spin phase. On the same twelve files:
+
+| Variant of `max` | Size | Ratio |
+| --- | ---: | ---: |
+| Without the spin axis and phase | 694.5 MB | 4.246× |
+| Without the spin phase | 649.5 MB | 4.540× |
+| Both, as published | 618.3 MB | 4.770× |
+
+Columns that lost their model were stored in another way, mostly the way
+`standard` does it. `standard` also uses the scan, but takes it from neighbouring
+observations. It reaches 4.13×, so most of the total saving does not need these models.
+The variants are experiments and are not in this repository.
+
 ### What the networks add
 
 `max` refines two noisy columns with small neural networks. On the same twelve files:

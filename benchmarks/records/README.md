@@ -10,6 +10,10 @@
 - `general-purpose.jsonl` holds the general-purpose methods on those files, with the best method and its size per column.
 - `max-variants.jsonl` holds `max` with a linear model instead of its networks (`mode` 1), without either (`mode` 2) and with a
   scaled learning rate (`mode` 0). These came from experimental builds. The times are from busy machines and compare nothing.
+- `max-rotation.jsonl` holds `max` without its model of the spin phase, and without that and the spin axis, on the same twelve
+  files. `positions` and `colours` name the level whose coder was shorter for those columns, and `streams` gives the bytes of
+  each stream of transit data. The packet holds a few other parts too, so they do not add up to its size. These also came from an
+  experimental build.
 - `linux-*.jsonl` hold the runs on Intel, AMD and Arm Linux machines and the Mac runs they are compared with.
 - `linux-sky-amd.jsonl` holds the 288 `sky` files packed and restored at both levels by this repository at commit 816c561, on
   two Linux machines with AMD EPYC 9R45 processors. `packet_sha256` is the digest that this version writes, and
