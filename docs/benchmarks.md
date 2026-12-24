@@ -30,6 +30,33 @@ On ten development files, a second general-purpose pass does little:
 | `standard` | 4.11× | The file |
 | `max` | 4.75× | The file |
 
+Twelve of the sky files, one per cell and 2,949 MB in all, had no part in tuning.
+On them the general-purpose side got a stronger entry: the best of eight methods
+for each column, picked after trying all of them.
+
+| Method | Size | Ratio | Restores |
+| --- | ---: | ---: | --- |
+| Zstandard level 19 on the whole file | 2907.1 MB | 1.01× | The file |
+| Parquet rewritten with byte-stream split and Zstandard 19 | 2262.7 MB | 1.30× | The values only |
+| Best general-purpose method per column | 2105.0 MB | 1.40× | The values only |
+| `standard` | 714.1 MB | 4.13× | The file |
+| `max` | 618.3 MB | 4.77× | The file |
+
+### What the networks add
+
+`max` refines two noisy columns with small neural networks. On the same twelve files:
+
+| Variant of `max` | Size | Ratio |
+| --- | ---: | ---: |
+| No network | 631.6 MB | 4.669× |
+| A linear model with the same inputs | 620.1 MB | 4.755× |
+| The networks, as published | 618.3 MB | 4.770× |
+| The networks at 0.3 times the learning rate | 615.7 MB | 4.790× |
+
+The learning rate was tuned on bright stars, and a lower one does slightly better
+here. Changing it would change the format, which is fixed. Only the published
+networks are in this repository.
+
 ## The whole table
 
 ESA lists 60.87 TB of epoch astrometry. If the sample represents each sky cell,
@@ -55,11 +82,11 @@ Apple M5 Max with four threads and no other compression jobs running.
 
 | Level | Pack | Restore | Memory, pack | Memory, restore |
 | --- | ---: | ---: | ---: | ---: |
-| `standard` | 3.2 s | 2.2 s | 4.6 GB | 2.6 GB |
+| `standard` | 2.7 s | 1.8 s | 4.5 GB | 2.6 GB |
 | `max` | 65 s | 48 s | 12.0 GB | 5.2 GB |
 
 `novasaur pack` also restores every packet to check it, so the command takes about
-the pack time plus the restore time. Reading all columns takes 0.45 s from
+the pack time plus the restore time. Reading all columns takes 0.43 s from
 ESA's Parquet file. Keep files that you query often in Parquet.
 
 ## Where it has been tested

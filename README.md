@@ -12,7 +12,7 @@ checks that before it saves anything.
 
 | Level | Size vs ESA's file | Pack | Restore | Use it for |
 | --- | ---: | ---: | ---: | --- |
-| `standard` (default) | 4.16× smaller | 3.2 s | 2.2 s | Working copies and local mirrors |
+| `standard` (default) | 4.16× smaller | 2.7 s | 1.8 s | Working copies and local mirrors |
 | `max` | 4.81× smaller | 65 s | 48 s | Long-term storage and slow links |
 
 Sizes are totals over 288 files, 24 from each of the twelve HEALPix base
