@@ -222,12 +222,25 @@ def test_wrong_source_digest_is_rejected(level):
 # Headers --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("old", ["vW4Q", "nW4B", "vW4L", "vW4M", "v3.0", "n3.0", "e2.7", "g2.7", "h2.7", "exp2"])
+@pytest.mark.parametrize("old", ["vW4Q", "vW4L", "v3.0", "n3.0", "e2.7", "gap1", "exp2"])
 def test_older_packets_are_rejected_with_a_reason(old):
     data = b"GaiaDR4-" + old.encode() + bytes(96)
     for read in (novasaur.unpack_bytes, novasaur.read_table, codec.decode, packet.level_of):
         with pytest.raises(ValueError, match="development version of Novasaur"):
             read(data)
+
+
+@pytest.mark.parametrize("old, writer, level, options", [
+    ("vW4B", "v", "standard", {}), ("nW4B", "n", "standard", {}), ("vW4M", "v", "max", {}), ("nW4M", "n", "max", {}),
+    ("g2.7", "v", "standard", dict(holes=0.03)), ("h2.7", "n", "standard", dict(holes=0.03)),
+])  # fmt: skip
+def test_packets_with_an_earlier_header_restore(old, writer, level, options):
+    data = epoch_file((60, 40), writer, **options)
+    new = codec.encode(data, level)
+    packed = packet.seal(bytearray(b"GaiaDR4-" + old.encode() + new[12:-32]))
+    assert novasaur.unpack_bytes(packed) == data
+    assert packet.codec_of(packed) == packet.codec_of(new)
+    assert novasaur.read_table(packed).equals(novasaur.read_table(new))
 
 
 @pytest.mark.parametrize(

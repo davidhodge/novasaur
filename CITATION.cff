@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it.
+title: "Novasaur: byte-exact compression of Gaia DR4 epoch astrometry"
+type: software
+authors:
+  - family-names: Hodge
+    given-names: David
+version: 0.1.0
+license: Apache-2.0
+repository-code: https://github.com/davidhodge/novasaur
+keywords:
+  - Gaia
+  - astrometry
+  - lossless compression
+  - Parquet

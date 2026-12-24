@@ -378,7 +378,7 @@ def read_table(
         and isinstance(packet, (bytes, bytearray, memoryview))
     ):  # fmt: skip
         packet = bytes(packet)
-        if packet.startswith(gaia_packets.FAMILY):
+        if packet.startswith((gaia_packets.FAMILY, b"GaiaDR4-")):
             from novasaur.gaia import codec
 
             table = codec.read_catalogue(packet, list(columns), threads)

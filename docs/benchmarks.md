@@ -69,6 +69,11 @@ twelve cells. All of them restored exactly. Their ratio is 4.17×, and weighted 
 sky cell they point to 14.6 TB, the same as that estimate. The archive holds all
 288 sample files, with packets identical to those of the benchmark.
 
+It also holds 97 files with missing readings, stored at 3.06×. All of them restored
+exactly. The archive uses packet headers from before the first release, which
+`novasaur unpack` reads too. We tried that on 14 of its packets, six of them with
+missing readings.
+
 One more file fell back to general-purpose compression, and it also restored
 exactly. In 175 of its rows the first detector time is zero instead of missing, and
 the pixel position there is NaN. Neither level can store that combination, so
