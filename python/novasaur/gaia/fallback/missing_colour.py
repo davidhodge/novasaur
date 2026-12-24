@@ -23,7 +23,7 @@ __all__ = ["CATALOGUE", "MissingColourDecoder", "encode"]
 
 def _chain(error_al):
     # Part of the format: NumPy's logarithm, not the portable one.
-    return NeighbourChain(brightness_class(error_al, np.log2))
+    return NeighbourChain(brightness_class(error_al))
 
 
 def encode(file: EpochFile) -> list[bytes]:

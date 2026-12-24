@@ -1,8 +1,6 @@
 """The three error columns, for files with missing colours.
 
 Each value is predicted as a power of two from the image errors already known in its row.
-The powers and logarithms are NumPy's own, not the portable ones of ``arithmetic``.
-That is part of the format.
 """
 
 from __future__ import annotations
@@ -14,7 +12,7 @@ import numpy as np
 
 from novasaur import _novasaur_rs as _rs
 
-from ..arithmetic import argsort, least_squares
+from ..arithmetic import argsort, exp2, least_squares, log2
 from ..streams import (
     NAN32,
     pack_array_tight,
@@ -44,12 +42,12 @@ def _positive(x):
 
 def _log2(x, ok):
     """Logarithm of the values marked ``ok``, and 0 elsewhere."""
-    return np.where(ok, np.log2(np.where(ok, x.astype("f8"), 1.0)), 0.0)
+    return np.where(ok, log2(np.where(ok, x.astype("f8"), 1.0)), 0.0)
 
 
 def _power(x):
     """Expected float32 words for a base-2 logarithm."""
-    return np.exp2(np.clip(x, -100.0, 100.0)).astype("f4").view("u4")
+    return exp2(np.clip(x, -100.0, 100.0)).astype("f4").view("u4")
 
 
 def _by_magnitude(g_mag):
@@ -119,7 +117,7 @@ def pack_error_al(error, m, gates, group, g_mag, source) -> bytes:
     odd = np.flatnonzero(blank & m)
     present = ~blank
     ok = present & _positive(error)
-    level = np.where(ok, np.log2(np.where(ok, error.astype("f8"), 1.0)), np.nan)
+    level = np.where(ok, log2(np.where(ok, error.astype("f8"), 1.0)), np.nan)
     with warnings.catch_warnings():
         # A row without any value has no mean.
         warnings.simplefilter("ignore", RuntimeWarning)
@@ -214,7 +212,7 @@ def _sky_mapper_table(model, error, k):
     """Median ratio of both errors per detector row, window class and magnitude class."""
     table = np.full(16 * 4 * 6, 1.8, "f4")
     if k.any():
-        ratio = np.log2(error[k, 0].astype("f8")) - np.log2(model.error_al[k, 0].astype("f8"))
+        ratio = log2(error[k, 0].astype("f8")) - log2(model.error_al[k, 0].astype("f8"))
         table[:] = np.median(ratio)
         cell = model.cell[k]
         order = np.lexsort((ratio, cell))
@@ -244,7 +242,7 @@ def pack_error_ac(error, error_al, transit_id, g_mag, g_class) -> bytes:
     for c in range(1, 10):
         k = usable[:, c]
         if k.any():
-            ratios[c - 1] = np.median(np.log2(error[k, c].astype("f8") / error_al[k, c].astype("f8")))
+            ratios[c - 1] = np.median(log2(error[k, c].astype("f8") / error_al[k, c].astype("f8")))
     out += ratios.tobytes()
     for c in range(1, 10):
         out += residuals(c, model.expect(c, ratios[c - 1]))

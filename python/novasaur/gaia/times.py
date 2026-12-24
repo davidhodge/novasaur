@@ -19,6 +19,7 @@ from .arithmetic import (
     hypot,
     lexsort,
     mean,
+    row_sum,
     sincos,
     solve,
 )
@@ -102,7 +103,7 @@ class Frame:
         return error
 
     def polynomial(self):
-        return np.rint((self.basis * self.coef[self.slot]).sum(1)).astype("i8")
+        return np.rint(row_sum(self.basis * self.coef[self.slot])).astype("i8")
 
     def pack(self) -> bytes:
         return (

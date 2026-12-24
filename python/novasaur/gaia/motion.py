@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .arithmetic import DEG2RAD, argsort, runs, sincos
+from .arithmetic import DEG2RAD, argsort, cross, row_sum, runs, segment_sum, sincos
 from .scan_angles import scan_frames
 from .sky import MAS, central_ccd, forecast
 
@@ -61,14 +61,14 @@ def _velocity(rows):
         + frame[:, 1] * rows.factor_al[:, None] + frame[:, 2] * rows.factor_ac[:, None]
     )
     omega = 2 * np.pi / YEAR_S
-    velocity = omega * np.cross(np.array([0.0, -0.397778, 0.917482]), place)
+    velocity = omega * cross(np.array([0.0, -0.397778, 0.917482]), place)
     good = np.flatnonzero(np.isfinite(place).all(1))
     if len(good) > 1:
         ix = good[argsort(t[good])]
         start = np.r_[0, 1 + np.flatnonzero(np.diff(t[ix]) > 500.0)]
         count = np.diff(np.r_[start, len(ix)])
-        centre = np.add.reduceat(place[ix], start, 0) / count[:, None]
-        epoch = np.add.reduceat(t[ix], start) / count
+        centre = np.column_stack([segment_sum(place[ix, a], start) for a in range(3)]) / count[:, None]
+        epoch = segment_sum(t[ix], start) / count
         if len(start) > 1:
             dt = np.diff(epoch)
             j = np.arange(len(epoch)) + np.where(np.r_[np.inf, dt] < np.r_[dt, np.inf], -1, 1)
@@ -79,9 +79,9 @@ def _velocity(rows):
             at = np.repeat(np.arange(len(start)), count)
             fine = v[at] + bend[at] * (t[ix] - epoch[at])[:, None]
             keep = np.abs(d[at, 0]) < 250000.0
-            keep &= np.linalg.norm(fine - velocity[ix], axis=1) < 0.2 * omega
+            keep &= np.sqrt(row_sum((fine - velocity[ix]) ** 2)) < 0.2 * omega
             velocity[ix[keep]] = fine[keep]
-    return tuple(np.nan_to_num((velocity * frame[:, axis]).sum(1)) for axis in (1, 2, 0))
+    return tuple(np.nan_to_num(row_sum(velocity * frame[:, axis])) for axis in (1, 2, 0))
 
 
 def transit_motion(rows) -> dict[str, np.ndarray]:

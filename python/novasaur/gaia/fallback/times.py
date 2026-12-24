@@ -27,9 +27,6 @@ def _neighbours(d, frame):
 class NeighbourChain(Chain):
     """Predict each CCD from the ones already coded, after removing the trend across the scan."""
 
-    # Part of the format: the C library's function, not the portable one.
-    hypot = staticmethod(np.hypot)
-
     def _steps(self, frame, d):
         field = np.ascontiguousarray(frame.group[frame.order] >= 8).view(np.uint8)
         known = [AF5]

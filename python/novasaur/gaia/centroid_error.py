@@ -14,7 +14,7 @@ import numpy as np
 
 from novasaur import _novasaur_rs as _rs
 
-from .arithmetic import argsort, groups, solve
+from .arithmetic import argsort, group_sum, groups, row_sum, solve
 from .streams import (
     NAN32,
     pack_adaptive,
@@ -51,7 +51,7 @@ class _Model:
         t = self.t[j, 0]
         cells, _, ix, _ = groups(t // _SCALE_CELL)
         x = (t % _SCALE_CELL).astype("f8") / _SCALE_CELL - 0.5
-        x = x - np.bincount(ix, weights=x)[ix] / np.bincount(ix)[ix]
+        x = x - group_sum(ix, x)[ix] / np.bincount(ix)[ix]
         return j, cosine, len(cells), ix, np.column_stack((np.ones(len(j)), x * 25, zeta[j]))
 
     def fit_scale(self, words):
@@ -68,7 +68,7 @@ class _Model:
                 for k in range(i + 1):
                     a[:, i, k] = a[:, k, i] = np.bincount(ix, weights=w * terms[:, i] * terms[:, k])
             coef = solve(a + np.diag([1e-9, 0.01, 0.01]), b)
-            w = 1 / (1 + ((y - (terms * coef[ix]).sum(1)) / 0.8) ** 2)
+            w = 1 / (1 + ((y - row_sum(terms * coef[ix])) / 0.8) ** 2)
         coef = np.rint(coef * 128).astype("i4")
         self.set_scale(coef)
         return pack_array_tight(coef.T)
@@ -76,7 +76,7 @@ class _Model:
     def set_scale(self, coef):
         j, cosine, _, ix, terms = self.scale_terms()
         self.scale = np.ones(len(self.m))
-        self.scale[j] = cosine[j] * (1 + 1e-7 * (terms * coef[ix]).sum(1) / 128)
+        self.scale[j] = cosine[j] * (1 + 1e-7 * row_sum(terms * coef[ix]) / 128)
 
     def column(self, c, j):
         """The input error and the scale of the rows ``j`` of a CCD."""

@@ -16,7 +16,7 @@ import numpy as np
 from novasaur import _novasaur_rs as _rs
 
 from . import pages, windows
-from .arithmetic import log2
+from .arithmetic import log2, quantiles_f32
 from .layout import VALID_ONLY, Layout, catalogue_columns, split_control
 from .streams import read_u32
 from .tasks import Graph, get_threads
@@ -34,7 +34,7 @@ def brightness_class(error_al, log2=log2) -> np.ndarray:
     median = _rs.row_nanmedian_f32(np.ascontiguousarray(error_al[:, 1:10], dtype=np.float32), get_threads())
     ok = np.isfinite(median) & (median > 0)
     x = np.where(ok, log2(np.where(ok, median, 1.0)), 0.0).astype("f4")
-    return np.digitize(x, np.percentile(x, [10.0, 25.0, 45.0, 70.0]).astype("f4"))
+    return np.digitize(x, quantiles_f32(x, (0.1, 0.25, 0.45, 0.7)).astype("f4"))
 
 
 class _Output:

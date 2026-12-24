@@ -73,8 +73,8 @@ the last bit. Ordinary maths libraries differ slightly between processors. The
 predictions therefore use their own sine, logarithm and linear algebra, with a
 fixed order of operations. Those of `standard` run in the extension, apart from
 a few exact integer steps, so that no NumPy version can change their last bits.
-The network's arithmetic is fixed in the same way. The decoder of `max` still takes
-a few sums, a norm and a percentile from NumPy.
+The network's arithmetic is fixed in the same way. What remains in
+NumPy is plain arithmetic on single values, which IEEE 754 fixes to the last bit.
 
 If a decoder ever computed something else, the digest would not match and
 Novasaur would report an error instead of writing a wrong file.

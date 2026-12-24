@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..arithmetic import crossed_fit, groups, log2, sincos
+from ..arithmetic import crossed_fit, group_sum, groups, log2, row_sum, sincos
 from ..sky import EPOCH, YEAR, tangent_axes
 from ..standard.times import (
     CCD_POSITION,
@@ -48,7 +48,7 @@ class SourceChain(Chain):
         a, b = a / norm, b / norm
 
         def centred(z):
-            return z - np.bincount(scan, z)[scan] / size[scan]
+            return z - group_sum(scan, z)[scan] / size[scan]
 
         u = centred(-b * frame.x + a * frame.y) * 20
         within = frame.polynomial() + frame.offset[frame.group]
@@ -70,7 +70,7 @@ class SourceChain(Chain):
 
     @staticmethod
     def _lead_pred(x, scan, motion, star, by_scan, by_star):
-        shift = (x * by_scan[scan]).sum(1) / 32 + (motion * by_star[star]).sum(1) / 8
+        shift = row_sum(x * by_scan[scan]) / 32 + row_sum(motion * by_star[star]) / 8
         return np.rint(shift / 0.00006).astype("i8")
 
     def pack_lead(self, frame, error) -> bytes:

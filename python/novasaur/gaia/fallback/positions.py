@@ -20,9 +20,6 @@ _PRIMARY_STREAMS = 18
 
 
 class FallbackPositions(PositionCodec):
-    # Part of the format: NumPy's logarithm, not the portable one.
-    log2 = staticmethod(np.log2)
-
     def _set_model(self, model):
         self.forecast = forecast(*self.rows.sources, model)
 
