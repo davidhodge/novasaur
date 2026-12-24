@@ -24,7 +24,7 @@ CODECS = {
     "missing-colour": b"C",
 }
 # Headers of the same length from before the first release: the writer and the codec.
-# Their streams are the same, and a full archive of these packets exists.
+# Their streams are the same, and a large archive of such packets exists.
 EARLIER = {
     b"GaiaDR4-vW4B": (b"v", "standard"),
     b"GaiaDR4-nW4B": (b"n", "standard"),
