@@ -52,7 +52,9 @@ because results from a query can have a different layout.
   [come back without restoring the measurements](docs/gaia.md#read-catalogue-columns).
 - **Pack a whole folder.** `novasaur pack-dir parquet packed` runs files in
   parallel and writes a manifest with sizes and digests.
-- **Use any machine.** Intel and Apple computers write identical packets.
+- **Move between machines.** Packets were identical on every system we tested: Apple
+  silicon Macs, and Linux on Intel, AMD and AWS Graviton processors.
+  [What was tested where](docs/benchmarks.md#where-it-has-been-tested)
 
 ## Beyond Gaia: early results
 
@@ -80,8 +82,8 @@ general methods. [Details and caveats](docs/other-files.md#would-the-gaia-approa
 - `max` is new and slower. On one of the 288 sample files it met a value that
   it could not store, and Novasaur wrote `standard` instead.
 - One of the first 41,093 regular files that we packed has detector readings in a
-  form that neither level can store. Novasaur stops with an error on such a file
-  and writes no packet. `--profile generic` still works ([details](docs/benchmarks.md#the-whole-table)).
+  form that neither level can store. Novasaur warns and packs such a file with its
+  general method, at 1.3× ([details](docs/benchmarks.md#the-whole-table)).
 - You still have to download the originals once. Transfers only get smaller
   when someone serves the packed files.
 

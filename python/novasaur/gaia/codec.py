@@ -28,6 +28,18 @@ _CODECS = {
 }  # fmt: skip
 
 
+class CannotEncode(Exception):
+    """A Gaia epoch file holds something that its codecs have no code for."""
+
+
+def _reason(e: BaseException) -> str:
+    """Text for a failed encoder. Errors that say nothing about the file are raised again."""
+    # A Rust panic arrives as a BaseException of its own type.
+    if isinstance(e, MemoryError) or not isinstance(e, Exception) and type(e).__name__ != "PanicException":
+        raise e
+    return f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+
+
 def _pack(source: list[bytes], codec: str) -> bytes:
     """Encode the file in a one-item list. It is taken out, so that its memory is free early."""
     encoder, _, _, catalogue = _CODECS[codec]
@@ -52,13 +64,8 @@ def _pack_max(source: list[bytes]) -> bytes:
     kept = source[:]
     try:
         return _pack(source, "max")
-    except MemoryError:
-        raise
     except BaseException as e:
-        # A Rust panic arrives as a BaseException of its own type.
-        if not isinstance(e, Exception) and type(e).__name__ != "PanicException":
-            raise
-        reason = f"{type(e).__name__}: {e}"
+        reason = _reason(e)
     # The exception and its traceback refer to each other and to every array of the attempt.
     gc.collect()
     packet = _pack(kept, "standard")
@@ -73,6 +80,7 @@ def encode(data: bytes | list[bytes], level: str | None = None, threads: int = 0
     """Pack a Gaia epoch file. In a one-item list, the file is handed over and freed once read.
 
     A file with missing readings or colours goes to its own codec at either level.
+    Raises ``CannotEncode`` for an epoch file that its codec cannot store.
     """
     level = DEFAULT_LEVEL if level is None else level
     if level not in LEVELS:
@@ -83,12 +91,17 @@ def encode(data: bytes | list[bytes], level: str | None = None, threads: int = 0
         raise ValueError("Expected a Gaia DR4 epoch_astrometry Parquet file")
     kind = fallback_kind(parquet)
     del parquet
-    with use_threads(threads):
-        if kind == "readings":
-            return _pack_missing_readings(source)
-        if kind == "colour":
-            return _pack(source, "missing-colour")
-        return _pack_max(source) if level == "max" else _pack(source, level)
+    try:
+        with use_threads(threads):
+            if kind == "readings":
+                return _pack_missing_readings(source)
+            if kind == "colour":
+                return _pack(source, "missing-colour")
+            return _pack_max(source) if level == "max" else _pack(source, level)
+    except BaseException as e:
+        reason = _reason(e)
+    # Raised here, so that it does not keep the arrays of the attempt in memory.
+    raise CannotEncode(reason)
 
 
 def decode(packet: bytes, threads: int = 0) -> bytes:

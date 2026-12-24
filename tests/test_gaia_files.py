@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import warnings
 
 import pyarrow as pa
@@ -10,6 +11,7 @@ import pytest
 from epoch_files import epoch_file
 
 import novasaur
+from novasaur import api, dataset
 from novasaur.gaia import codec, packet
 from novasaur.gaia.max import codec as max_codec
 
@@ -116,6 +118,61 @@ def test_memory_errors_and_interrupts_are_not_hidden(monkeypatch, error):
     monkeypatch.setitem(codec._CODECS, "max", (fail, *codec._CODECS["max"][1:]))
     with pytest.raises(error):
         codec.encode(epoch_file(), "max")
+
+
+# The Gaia codecs fall back to the generic profile -----------------------------
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("profile", ["auto", "gaia-dr4"])
+@pytest.mark.parametrize("threads", [1, 3])
+def test_file_that_no_gaia_codec_can_store(level, profile, threads):
+    data = epoch_file(no_clock=(5, 6, 7))
+    with pytest.raises(codec.CannotEncode):
+        codec.encode(data, level, threads)
+    with pytest.warns(RuntimeWarning, match="Packed with the generic profile") as seen:
+        packed, receipt = novasaur.pack_bytes(data, profile, threads=threads, level=level)
+    assert len(seen) == 1 and receipt["source_sha256"] in str(seen[0].message)
+    assert receipt["profile"] == api.detect_packet_profile(packed) == "generic"
+    assert receipt["byte_exact"] is True and receipt["packet_bytes"] == len(packed)
+    assert novasaur.unpack_bytes(packed) == data
+
+
+@pytest.mark.parametrize("fresh", [False, True])
+def test_packing_a_file_that_no_gaia_codec_can_store(tmp_path, fresh):
+    source, packed, restored = (tmp_path / name for name in ("a.parquet", "a.nvs", "b.parquet"))
+    source.write_bytes(epoch_file(no_clock=(5,)))
+    with pytest.warns(RuntimeWarning, match="Packed with the generic profile"):
+        receipt = novasaur.pack_file(source, packed, fresh_process_verify=fresh)
+    assert receipt["profile"] == "generic" and receipt["byte_exact"] is True
+    novasaur.unpack_file(packed, restored)
+    assert restored.read_bytes() == source.read_bytes()
+
+
+def test_one_such_file_does_not_stop_a_directory(tmp_path):
+    # Linux forks the workers, so they inherit the filter. The warning is expected here.
+    warnings.simplefilter("default", RuntimeWarning)
+    source = tmp_path / "in"
+    source.mkdir()
+    files = {"a.parquet": epoch_file(), "b.parquet": epoch_file(no_clock=(5,)), "c.parquet": epoch_file((60,))}
+    for name, data in files.items():
+        (source / name).write_bytes(data)
+    novasaur.pack_dataset(source, tmp_path / "packed", workers=1)
+    manifest = json.loads((tmp_path / "packed" / dataset.MANIFEST_FILENAME).read_text())
+    assert [entry["profile"] for entry in manifest["files"]] == ["gaia-dr4", "generic", "gaia-dr4"]
+    novasaur.verify_dataset(tmp_path / "packed", workers=1)
+    novasaur.unpack_dataset(tmp_path / "packed", tmp_path / "out", workers=1)
+    assert {name: (tmp_path / "out" / name).read_bytes() for name in files} == files
+
+
+@pytest.mark.parametrize("error", [MemoryError, KeyboardInterrupt])
+def test_the_generic_profile_does_not_hide_other_errors(monkeypatch, error):
+    def fail(*args):
+        raise error
+
+    monkeypatch.setitem(codec._CODECS, "standard", (fail, *codec._CODECS["standard"][1:]))
+    with pytest.raises(error):
+        novasaur.pack_bytes(epoch_file())
 
 
 # Wrong input ----------------------------------------------------------------

@@ -42,11 +42,11 @@ twelve cells. All of them restored exactly. Their ratio is 4.17×, and weighted 
 sky cell they point to 14.6 TB, the same as that estimate. The archive holds all
 288 sample files, with packets identical to those of the benchmark.
 
-One more file could not be packed with either level. In 175 of its rows the first
-detector time is zero instead of missing, and the pixel position there is NaN. The
-format cannot store that combination, so `novasaur pack` stops with an error and
-writes nothing. `--profile generic` packs that file exactly, at 1.3×. At that rate,
-about five files in the table would be affected.
+One more file fell back to general-purpose compression, and it also restored
+exactly. In 175 of its rows the first detector time is zero instead of missing, and
+the pixel position there is NaN. Neither level can store that combination, so
+`novasaur pack` warns and uses the `generic` profile, which reaches 1.3× on that
+file.
 
 ## Time and memory
 
